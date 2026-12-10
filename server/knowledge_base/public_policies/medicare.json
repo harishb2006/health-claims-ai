@@ -1,0 +1,18 @@
+{
+  "policy_id": "US-MEDICARE-1395Y",
+  "policy_version": "USCODE-2023",
+  "source_type": "public_policy",
+  "title": "Medicare exclusions from coverage and Medicare as secondary payer",
+  "publisher": "U.S. Government Publishing Office, GovInfo",
+  "url": "https://www.govinfo.gov/content/pkg/USCODE-2023-title42/html/USCODE-2023-title42-chap7-subchapXVIII-partE-sec1395y.htm",
+  "edition": "2023 U.S. Code, Title 42",
+  "accessed_on": "2026-12-10",
+  "usage": "Historical statutory snapshot for synthetic demonstrations. Only the cited federal statutory excerpt is reproduced. Service-date applicability must be independently verified.",
+  "clauses": [
+    {
+      "clause_id": "1395y-a-6",
+      "section": "42 USC 1395y(a)(6)",
+      "text": "which constitute personal comfort items (except, in the case of hospice care, as is otherwise permitted under paragraph (1)(C));"
+    }
+  ]
+}

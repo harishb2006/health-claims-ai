@@ -1,0 +1,22 @@
+{
+  "policies": [
+    {
+      "policy_id": "DEMO-CARE",
+      "policy_version": "2026.1",
+      "source_type": "synthetic_policy",
+      "document": "synthetic_policies/demo-care.json",
+      "rules": "structured_rules/demo-care.json"
+    },
+    {
+      "policy_id": "US-MEDICARE-1395Y",
+      "policy_version": "USCODE-2023",
+      "source_type": "public_policy",
+      "document": "public_policies/medicare.json",
+      "rules": "structured_rules/medicare.json"
+    }
+  ],
+  "historical_context": {
+    "file": "historical_examples/demo-care.json",
+    "binding": false
+  }
+}
