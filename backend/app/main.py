@@ -1,18 +1,13 @@
 import logging
-from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 
-from .config import Settings
+from .api.health import router as health_router
+from .core.config import Settings
 from .schemas import AdjudicationResponse, ClaimIntake, PolicyClause
-
-
-class HealthResponse(BaseModel):
-    status: Literal["ok"] = "ok"
 
 
 logger = logging.getLogger(__name__)
@@ -20,10 +15,7 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title=Settings().app_name, version="0.1.0")
 
 
-@app.get("/", response_model=HealthResponse)
-@app.get("/health", response_model=HealthResponse, tags=["health"])
-def health() -> HealthResponse:
-    return HealthResponse()
+app.include_router(health_router)
 
 
 # Publish the milestone contracts before the processing endpoints exist.

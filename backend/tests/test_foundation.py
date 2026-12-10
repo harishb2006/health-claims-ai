@@ -7,11 +7,11 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
-from server.claims_api.config import Settings
-from server.claims_api.schemas import (
+from backend.app.core.config import Settings
+from backend.app.schemas import (
     AdjudicationResponse, ClaimIntake, Decision, PolicyClause,
 )
-from server.main import app
+from backend.app.main import app
 
 
 class FoundationTests(unittest.TestCase):
@@ -110,7 +110,7 @@ class FoundationTests(unittest.TestCase):
 
         handler = app.exception_handlers[RequestValidationError]
         error = RequestValidationError([{"input": "sensitive-test-text"}])
-        with self.assertLogs("server.claims_api.application", level="WARNING") as logs:
+        with self.assertLogs("backend.app.main", level="WARNING") as logs:
             response = asyncio.run(handler(Request({"type": "http"}), error))
         self.assertEqual(response.status_code, 422)
         self.assertEqual(json.loads(response.body), {"detail": "Invalid request data"})

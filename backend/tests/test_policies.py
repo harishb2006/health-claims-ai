@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
-from server.claims_api.schemas import Decision, PolicyClause
+from backend.app.schemas import Decision, PolicyClause
 
 
 ROOT = Path(__file__).resolve().parents[1] / "knowledge_base"
