@@ -11,5 +11,7 @@ __pycache__/
 .pytest_cache/
 
 # Local mounted secrets
-/server/.secrets/
-/server/uploads/
+/backend/.secrets/
+/backend/uploads/
+/backend/.qdrant/
+/docs/REQUIREMENTS.md
