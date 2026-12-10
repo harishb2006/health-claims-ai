@@ -1,0 +1,98 @@
+{
+  "policy_id": "DEMO-CARE",
+  "policy_version": "2026.1",
+  "source_type": "synthetic_historical_example",
+  "binding": false,
+  "examples": [
+    {
+      "example_id": "HIST-01",
+      "facts": {
+        "active_member": true,
+        "enrolled_on": "2026-01-01",
+        "service_date": "2026-03-01",
+        "service": "emergency",
+        "elective_cosmetic": false,
+        "currency": "INR",
+        "billed_amount": "10000.00",
+        "prior_annual_payments": "0.00"
+      },
+      "expected": {
+        "decision": "Approve",
+        "approved_amount": "10000.00",
+        "clause_ids": [
+          "DC-2",
+          "DC-4",
+          "DC-5",
+          "DC-6"
+        ],
+        "rationale": "No emergency member share or binding cap."
+      }
+    },
+    {
+      "example_id": "HIST-02",
+      "facts": {
+        "active_member": true,
+        "enrolled_on": "2026-01-01",
+        "service_date": "2026-03-01",
+        "service": "inpatient",
+        "elective_cosmetic": false,
+        "currency": "INR",
+        "billed_amount": "10000.00",
+        "prior_annual_payments": "0.00"
+      },
+      "expected": {
+        "decision": "Partially Approve",
+        "approved_amount": "8100.00",
+        "clause_ids": [
+          "DC-4",
+          "DC-5",
+          "DC-6"
+        ],
+        "rationale": "Deduct 1000 from 10000, then deduct 900 copay."
+      }
+    },
+    {
+      "example_id": "HIST-03",
+      "facts": {
+        "active_member": true,
+        "enrolled_on": "2026-01-01",
+        "service_date": "2026-03-01",
+        "service": "inpatient",
+        "elective_cosmetic": true,
+        "currency": "INR",
+        "billed_amount": "10000.00",
+        "prior_annual_payments": "0.00"
+      },
+      "expected": {
+        "decision": "Reject",
+        "approved_amount": "0.00",
+        "clause_ids": [
+          "DC-3"
+        ],
+        "rationale": "Elective cosmetic treatment is expressly excluded."
+      }
+    },
+    {
+      "example_id": "HIST-04",
+      "facts": {
+        "active_member": true,
+        "enrolled_on": "2026-01-01",
+        "service_date": "2026-03-01",
+        "service": "emergency",
+        "elective_cosmetic": false,
+        "currency": "INR",
+        "billed_amount": "10000.00",
+        "prior_annual_payments": null
+      },
+      "expected": {
+        "decision": "Needs More Information",
+        "approved_amount": null,
+        "clause_ids": [
+          "DC-6",
+          "DC-7"
+        ],
+        "rationale": "Prior annual payments are unknown. Request the member benefit balance."
+      }
+    }
+  ]
+}

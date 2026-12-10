@@ -1,0 +1,103 @@
+{
+  "policy_id": "DEMO-CARE",
+  "policy_version": "2026.1",
+  "rules": [
+    {
+      "rule_id": "DC-R1",
+      "clause_id": "DC-1",
+      "kind": "eligibility",
+      "parameters": {
+        "active_member": true,
+        "effective_from": "2026-01-01",
+        "effective_through": "2026-12-31",
+        "service_on_or_after_enrollment": true
+      }
+    },
+    {
+      "rule_id": "DC-R2",
+      "clause_id": "DC-2",
+      "kind": "coverage",
+      "parameters": {
+        "covered_services": [
+          "emergency",
+          "inpatient"
+        ],
+        "confirmed_other": "excluded"
+      }
+    },
+    {
+      "rule_id": "DC-R3",
+      "clause_id": "DC-3",
+      "kind": "exclusion",
+      "parameters": {
+        "elective_cosmetic": true,
+        "effect": "exclude",
+        "overrides": "coverage"
+      }
+    },
+    {
+      "rule_id": "DC-R4",
+      "clause_id": "DC-4",
+      "kind": "wait",
+      "parameters": {
+        "minimum_elapsed_days": {
+          "emergency": 0,
+          "inpatient": 30
+        }
+      }
+    },
+    {
+      "rule_id": "DC-R5",
+      "clause_id": "DC-5",
+      "kind": "member_share",
+      "parameters": {
+        "currency": "INR",
+        "deductible": {
+          "emergency": "0.00",
+          "inpatient": "1000.00"
+        },
+        "copay_fraction": {
+          "emergency": "0",
+          "inpatient": "0.10"
+        },
+        "copay_rounding": "ROUND_HALF_UP",
+        "minor_unit": "0.01"
+      }
+    },
+    {
+      "rule_id": "DC-R6",
+      "clause_id": "DC-6",
+      "kind": "limits",
+      "parameters": {
+        "per_claim": {
+          "emergency": "20000.00",
+          "inpatient": "30000.00"
+        },
+        "annual_per_member": "100000.00",
+        "period": "calendar_year",
+        "prior_payments_required": true
+      }
+    },
+    {
+      "rule_id": "DC-R7",
+      "clause_id": "DC-7",
+      "kind": "decision",
+      "parameters": {
+        "precedence": [
+          "resolve_applicability",
+          "verified_disqualifier",
+          "require_payment_facts",
+          "calculate_payment"
+        ],
+        "payment_order": [
+          "deductible",
+          "copay",
+          "per_claim_cap",
+          "remaining_annual_cap"
+        ],
+        "unresolved_payable": null,
+        "denied_payable": "0.00"
+      }
+    }
+  ]
+}

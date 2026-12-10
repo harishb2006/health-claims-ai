@@ -1,0 +1,46 @@
+{
+  "policy_id": "DEMO-CARE",
+  "policy_version": "2026.1",
+  "source_type": "synthetic_policy",
+  "title": "Demo Care single-service benefit",
+  "provenance": "Authored for the Claims AI synthetic demonstration.",
+  "effective_from": "2026-01-01",
+  "effective_through": "2026-12-31",
+  "clauses": [
+    {
+      "clause_id": "DC-1",
+      "section": "Eligibility",
+      "text": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim."
+    },
+    {
+      "clause_id": "DC-2",
+      "section": "Covered services",
+      "text": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification."
+    },
+    {
+      "clause_id": "DC-3",
+      "section": "Exclusions",
+      "text": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service."
+    },
+    {
+      "clause_id": "DC-4",
+      "section": "Waiting period",
+      "text": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period."
+    },
+    {
+      "clause_id": "DC-5",
+      "section": "Member share",
+      "text": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay."
+    },
+    {
+      "clause_id": "DC-6",
+      "section": "Limits",
+      "text": "Cap the resulting payment at INR 30,000 per inpatient claim or INR 20,000 per emergency claim, then at the unused portion of the INR 100,000 member benefit for calendar year 2026. Subtract verified prior payments from the annual cap and floor the remainder at zero."
+    },
+    {
+      "clause_id": "DC-7",
+      "section": "Decision order",
+      "text": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero."
+    }
+  ]
+}
