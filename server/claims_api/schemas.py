@@ -1,0 +1,145 @@
+from datetime import date
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+Text = Annotated[str, Field(min_length=1)]
+Money = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+Score = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False, strict=True)]
+
+
+class Schema(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class SupportingDocument(Schema):
+    document_id: Text
+    document_type: Text | None = None
+    file_name: Text | None = None
+    issued_on: date | None = None
+
+
+class ExtractedClaimEntities(Schema):
+    claim_type: Text | None = None
+    symptoms: list[Text] | None = None
+    policy_terms: list[Text] | None = None
+    member_id: Text | None = None
+    policy_id: Text | None = None
+    provider: Text | None = None
+    diagnosis: Text | None = None
+    procedure: Text | None = None
+    service_start: date | None = None
+    service_end: date | None = None
+    billed_amount: Money | None = None
+    currency: Currency | None = None
+
+    @model_validator(mode="after")
+    def check_service_dates(self) -> Self:
+        if self.service_start and self.service_end and self.service_end < self.service_start:
+            raise ValueError("service_end must be on or after service_start")
+        return self
+
+
+class ClaimIntake(Schema):
+    claim_id: Text
+    submitted_on: date | None = None
+    narrative: Text | None = None
+    entities: ExtractedClaimEntities | None = None
+    documents: list[SupportingDocument] | None = None
+
+
+class PolicyCitation(Schema):
+    policy_id: Text
+    policy_version: Text
+    excerpt: Text | None = None
+    clause_id: Text
+    page: Annotated[int, Field(ge=1)] | None = None
+
+
+    @model_validator(mode="after")
+    def require_source(self) -> Self:
+        if self.excerpt is None and self.page is None:
+            raise ValueError("a citation requires an excerpt or page")
+        return self
+
+
+class PolicyClause(Schema):
+    policy_id: Text
+    policy_version: Text
+    clause_id: Text
+    page: Annotated[int, Field(ge=1)] | None = None
+    text: Text
+
+
+class RetrievedEvidence(Schema):
+    evidence_id: Text
+    excerpt: Text
+    source_document_id: Text
+    citation: PolicyCitation | None = None
+    relevance_score: Score | None = None
+
+
+class RuleEvaluationResult(Schema):
+    rule_id: Text
+    result: Literal["pass", "fail", "unknown"]
+    explanation: Text
+    policy_citations: list[PolicyCitation] | None = None
+
+
+class FinancialBreakdown(Schema):
+    deductible_amount: Money | None = None
+    copay_amount: Money | None = None
+    excluded_amount: Money | None = None
+
+
+class FraudSignal(Schema):
+    code: Text
+    description: Text
+    evidence_ids: list[Text] | None = None
+
+
+class MissingInformation(Schema):
+    field: Text
+    reason: Text
+
+
+class Decision(StrEnum):
+    APPROVE = "Approve"
+    PARTIALLY_APPROVE = "Partially Approve"
+    REJECT = "Reject"
+    NEEDS_MORE_INFORMATION = "Needs More Information"
+
+
+class AdjudicationResponse(Schema):
+    claim_id: Text
+    decision: Decision
+    reasoning: Text
+    policy_citations: list[PolicyCitation] | None
+    claimed_amount: Money | None
+    currency: Currency | None
+    confidence_basis: Text
+    review_required: bool
+    approved_amount: Money | None
+    confidence_score: Score | None
+    financial_breakdown: FinancialBreakdown | None = None
+    evidence: list[RetrievedEvidence] | None = None
+    rule_results: list[RuleEvaluationResult] | None = None
+    fraud_signals: list[FraudSignal] | None = None
+    missing_information: list[MissingInformation] | None = None
+
+    @model_validator(mode="after")
+    def check_payable_amount(self) -> Self:
+        if self.decision == Decision.NEEDS_MORE_INFORMATION and self.approved_amount is not None:
+            raise ValueError("unresolved payable amount must be null")
+        if self.decision == Decision.REJECT and self.approved_amount != 0:
+            raise ValueError("rejection requires zero payable")
+        if self.decision in (Decision.APPROVE, Decision.PARTIALLY_APPROVE):
+            if self.approved_amount is None or self.approved_amount <= 0:
+                raise ValueError("approval requires a positive payable amount")
+            if self.claimed_amount is not None and self.approved_amount > self.claimed_amount:
+                raise ValueError("approved amount exceeds claimed amount")
+        return self

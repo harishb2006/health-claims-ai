@@ -9,3 +9,7 @@ venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Local mounted secrets
+/server/.secrets/
+/server/uploads/
