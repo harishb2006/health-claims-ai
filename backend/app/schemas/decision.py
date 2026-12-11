@@ -1,9 +1,9 @@
-"""M07 explanation contracts; the rule engine owns all financial fields."""
+"""M07 explanation and M08 verification contracts; deterministic rules own all financial fields."""
 from typing import Literal
 
 from pydantic import Field
 
-from . import Decision, PolicyCitation, Schema, Text
+from . import AdjudicationResponse, Decision, PolicyCitation, Schema, Score, Text
 from .rules import RuleAssessment
 
 
@@ -21,3 +21,24 @@ class AdjudicationDraft(RuleAssessment):
     rationale_rule_ids: list[Text]
     explanation_source: Literal["model_selection", "rule_fallback"]
     fallback_reason: Text | None = None
+
+
+class ConfidenceComponents(Schema):
+    completeness: Score
+    consistency: Score
+    certainty: Score
+    policy_support: Score
+
+
+class ConfidenceAssessment(Schema):
+    score: Score
+    basis: Text
+    components: ConfidenceComponents
+
+
+class VerificationResult(Schema):
+    verified: bool
+    downgraded: bool
+    issues: list[Text] = Field(default_factory=list)
+    confidence: ConfidenceAssessment
+    response: AdjudicationResponse

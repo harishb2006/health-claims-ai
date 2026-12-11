@@ -91,3 +91,11 @@ Call `adjudicate(intake, rules, hits)` with the M05 intake assessment, M06 rule 
 The service validates the selection and can request one correction. A second invalid response produces a draft labeled `rule_fallback` with a reason. A provider outage raises `AdjudicationError`. An unresolved policy can have an empty citation list. This draft is input to the later verification and confidence stage.
 
 Run `backend/venv/bin/python -m unittest backend.tests.test_adjudicator -v` for the offline tests. To exercise all four synthetic outcomes with local Gemma, set `CLAIMS_CHAT_PROVIDER=ollama` and `CLAIMS_LIVE_ADJUDICATION=1` for that command. Selecting `CLAIMS_CHAT_PROVIDER=gemini` uses the configured Gemini key.
+
+## M08 verification and confidence
+
+Call `verify_adjudication(intake, rules, draft, hits)` from `backend/app/services/verifier.py`. It loads the manifest-referenced policy documents from `backend/knowledge_base`, verifies every citation against the applicable policy ID, version, clause ID, exact excerpt, and page metadata, confirms rationale rule IDs and reasoning match deterministic rule findings, checks decision-vs-amount consistency, preserves fraud signals and human-review flags, and safely downgrades unsupported or contradictory drafts to `Needs More Information` with `approved_amount=None`. Context mismatches raise `VerificationError` and damaged policy sources raise `PolicyDataError` instead of being masked as missing claimant facts. Unresolved claims retain empty citations and explicitly state why citations are unavailable.
+
+`backend/app/services/confidence.py` computes a documented 0–1 heuristic score (rounded to two decimal places, never a calibrated probability) from four weighted components: completeness (0.30), consistency (0.25), source certainty (0.20), and verified policy support (0.25), scaled down for unresolved `Needs More Information` decisions and verification downgrades.
+
+Run `backend/venv/bin/python -m unittest backend.tests.test_verifier -v` for offline verification and adversarial tests. Set `CLAIMS_LIVE_VERIFICATION=1` with `CLAIMS_CHAT_PROVIDER=ollama` to include the live four-outcome verification smoke test.
