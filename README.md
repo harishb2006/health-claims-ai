@@ -112,3 +112,15 @@ Endpoints exposed in `backend/app/api/`:
 - `POST /api/v1/claims/adjudicate` — accepts `application/json` (`ClaimIntake`) or `multipart/form-data` (`claim` JSON + optional `files`) and returns schema-validated `AdjudicationResponse`.
 
 Start the API locally with `backend/venv/bin/python -m uvicorn backend.app.main:app --reload` and open `http://127.0.0.1:8000/docs` for Swagger UI. Run `backend/venv/bin/python -m unittest backend.tests.test_api -v` for offline API integration tests, or set `CLAIMS_LIVE_API=1` with local Ollama (`CLAIMS_CHAT_PROVIDER=ollama`) to run the live endpoint smoke test.
+
+## M10 frontend dashboard
+
+`frontend/` implements a responsive React/TypeScript claim intake and adjudication dashboard (`frontend/src/{components,pages,hooks,services,types}/`). Copy `frontend/.env.example` to `frontend/.env` if overriding `VITE_API_BASE_URL` (defaults to `http://127.0.0.1:8000`; never place API keys in client environment variables).
+
+Start the Vite dev server with `npm --prefix frontend run dev`, or verify lint, unit tests, and production build with:
+
+```bash
+npm --prefix frontend run lint
+npm --prefix frontend test
+npm --prefix frontend run build
+```
