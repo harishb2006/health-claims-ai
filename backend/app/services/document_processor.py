@@ -43,12 +43,12 @@ def model_transcriber(settings: Settings):
 
 
 def extract_document(stream: BinaryIO, filename: str, mime: str,
-                     transcribe: Callable[[bytes, str], str] | None = None) -> list[PageText]:
+                     transcribe: Callable[[bytes, str], str] | None = None, *, max_bytes: int = MAX_BYTES) -> list[PageText]:
     mime = mime.partition(";")[0].strip().lower()
     if MIME.get(Path(filename).suffix.lower()) != mime:
         raise ValueError("Unsupported or mismatched file type")
-    data = stream.read(MAX_BYTES + 1)
-    if not data or len(data) > MAX_BYTES:
+    data = stream.read(max_bytes + 1)
+    if not data or len(data) > max_bytes:
         raise ValueError("Empty or oversized document")
 
     def visual(page, image, content_type):

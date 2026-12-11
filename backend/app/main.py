@@ -9,9 +9,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic.json_schema import models_json_schema
+from pymongo import AsyncMongoClient
+from pymongo.errors import PyMongoError
 from qdrant_client import QdrantClient
 
 from .api.claims import router as claims_router
+from .api.policies import router as policies_router
+from .api.history import router as history_router
 from .api.health import router as health_router
 from .core.config import Settings
 from .pipeline.adjudication import PipelineDeps, default_transcriber, make_retriever
@@ -29,15 +33,18 @@ def _missing_embedding_retriever(claim, policy_id, policy_version):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    settings = Settings()
+    settings = app.state.settings
     app.state.settings = settings
     app.state.knowledge_base = KB
     app.state.qdrant_lock = None
+    app.state.claim_tasks = {}
 
     qdrant_client: QdrantClient | None = None
     embeddings: GeminiEmbeddings | None = None
     retriever = None
 
+    mongo = AsyncMongoClient(settings.mongodb_uri.get_secret_value(), serverSelectionTimeoutMS=3000)
+    app.state.claim_records = mongo[settings.mongodb_database]["claims"]
     try:
         if settings.qdrant_url:
             qdrant_api_key = (
@@ -61,15 +68,12 @@ async def lifespan(app: FastAPI):
                 if settings.qdrant_path
                 else Path(__file__).resolve().parents[1] / ".qdrant"
             )
-            if local_path.exists() and settings.provider_api_key:
+            if settings.provider_api_key:
                 qdrant_client = QdrantClient(path=str(local_path))
+                embeddings = GeminiEmbeddings(settings)
+                app.state.qdrant_lock = threading.Lock()
                 if qdrant_client.collection_exists(settings.qdrant_collection):
-                    embeddings = GeminiEmbeddings(settings)
                     retriever = make_retriever(qdrant_client, settings.qdrant_collection, embeddings.embed)
-                    app.state.qdrant_lock = threading.Lock()
-                else:
-                    qdrant_client.close()
-                    qdrant_client = None
 
         app.state.qdrant_client = qdrant_client
         app.state.embeddings = embeddings
@@ -80,6 +84,9 @@ async def lifespan(app: FastAPI):
         )
         yield
     finally:
+        for task in list(getattr(app.state, "claim_tasks", {}).values()):
+            task.cancel()
+        await mongo.close()
         if qdrant_client is not None:
             qdrant_client.close()
         if embeddings is not None:
@@ -94,12 +101,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=cfg.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Accept"],
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept", "X-Admin-Key"],
     )
 
     application.include_router(health_router)
     application.include_router(claims_router)
+    application.include_router(history_router)
+    application.include_router(policies_router)
+    application.state.settings = cfg
+
+    @application.exception_handler(PyMongoError)
+    async def database_unavailable(request: Request, exc: PyMongoError) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": "Claim storage unavailable. Check MongoDB and retry."})
+
 
     def contract_openapi():
         spec = FastAPI.openapi(application)

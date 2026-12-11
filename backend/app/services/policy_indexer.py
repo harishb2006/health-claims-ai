@@ -57,7 +57,11 @@ def bm25_vectors(texts):
 
 
 def index_policies(client, collection, root, embed, dimensions):
-    records = load_records(root)
+    return index_records(client, collection, load_records(root), embed, dimensions)
+
+
+def index_records(client, collection, records, embed, dimensions, on_batch=None):
+    """Upsert one corpus using stable clause IDs and corpus BM25 weights."""
     texts = [record["text"] for record in records]
     if not client.collection_exists(collection):
         client.create_collection(collection,
@@ -79,4 +83,6 @@ def index_policies(client, collection, root, embed, dimensions):
             points.append(models.PointStruct(id=str(uuid5(NAMESPACE_URL, json.dumps(identity))),
                           payload=record, vector={"dense": dense, "bm25": sparse}))
         client.upsert(collection, points=points, wait=True)
+        if on_batch:
+            on_batch(len(points))
     return len(records)

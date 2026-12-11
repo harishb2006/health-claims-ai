@@ -34,6 +34,7 @@ from ..services.claim_validator import KB
 from ..services.document_processor import MAX_BYTES, MAX_PAGES, extract_document
 from ..services.entity_extractor import ExtractionError
 from ..services.retrieval_service import RetrievalError
+from ..services.policy_library import published_policies
 from ..services.rule_engine import PolicyDataError
 from ..services.verifier import VerificationError
 
@@ -92,14 +93,14 @@ def _pipeline_deps(request: Request) -> PipelineDeps:
     return PipelineDeps(transcribe=default_transcriber(settings), knowledge_base=_kb_path(request))
 
 
-async def _read_bounded_upload(upload: UploadFile) -> UploadedDocument:
+async def _read_bounded_upload(upload: UploadFile, *, max_bytes: int = MAX_BYTES) -> UploadedDocument:
     filename = Path(upload.filename or "document").name or "document"
     mime = (upload.content_type or "").partition(";")[0].strip().lower()
-    if upload.size is not None and upload.size > MAX_BYTES:
-        raise HTTPException(status_code=413, detail="Uploaded document exceeds the 5 MiB limit.")
-    data = await upload.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise HTTPException(status_code=413, detail="Uploaded document exceeds the 5 MiB limit.")
+    if upload.size is not None and upload.size > max_bytes:
+        raise HTTPException(status_code=413, detail=f"Uploaded document exceeds the {max_bytes // 1024**2} MiB limit.")
+    data = await upload.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise HTTPException(status_code=413, detail=f"Uploaded document exceeds the {max_bytes // 1024**2} MiB limit.")
     if not data:
         raise HTTPException(status_code=400, detail="Empty or oversized document")
     return UploadedDocument(document_id=filename, filename=filename, mime_type=mime, data=data)
@@ -136,6 +137,7 @@ def _load_policies(kb: Path) -> PolicyCatalogResponse:
                     effective_through=doc.get("effective_through"),
                     usage=doc.get("usage"),
                     clauses=clauses,
+                    status="Verified rules" if doc["source_type"] == "synthetic_policy" else "Limited public excerpt",
                     unsupported_notes=list(rules.get("unsupported", [])),
                 )
             )
@@ -235,6 +237,13 @@ def _build_demo_claims(kb: Path) -> DemoClaimsResponse:
             ),
         ),
     ]
+    for sample in samples:
+        facts = sample.claim.entities
+        lines = [f"Policy ID: {facts.policy_id}", f"Procedure: {facts.procedure}",
+                 f"Total billed amount: {facts.currency} {facts.billed_amount}"]
+        if facts.service_start:
+            lines.append(f"Service date: {facts.service_start.isoformat()}")
+        sample.supporting_bill = "\n".join(lines)
     return DemoClaimsResponse(synthetic_only_notice=SYNTHETIC_NOTICE, samples=samples)
 
 
@@ -242,7 +251,9 @@ def _build_demo_claims(kb: Path) -> DemoClaimsResponse:
 async def list_policies(request: Request) -> PolicyCatalogResponse:
     kb = _kb_path(request)
     try:
-        return await anyio.to_thread.run_sync(_load_policies, kb)
+        catalog = await anyio.to_thread.run_sync(_load_policies, kb)
+        catalog.policies.extend(await anyio.to_thread.run_sync(published_policies, _settings(request).policy_catalog_path))
+        return catalog
     except PolicyDataError as exc:
         logger.error("Failed to load policy catalog")
         raise HTTPException(status_code=500, detail="Policy knowledge base could not be loaded.") from exc
@@ -363,17 +374,10 @@ def _pair_uploads(claim: ClaimIntake, raw_uploads: list[UploadedDocument]) -> tu
     return claim, paired
 
 
-@router.post(
-    "/claims/adjudicate",
-    response_model=AdjudicationResponse,
-    openapi_extra=ADJUDICATE_OPENAPI_EXTRA,
-)
-async def adjudicate_claim(request: Request) -> AdjudicationResponse:
-    settings = _settings(request)
-    deps = _pipeline_deps(request)
+async def parse_adjudicate_request(request: Request) -> tuple[ClaimIntake, list[UploadedDocument]]:
     content_type = (request.headers.get("content-type") or "").partition(";")[0].strip().lower()
-
     raw_uploads: list[UploadedDocument] = []
+
     if content_type == "application/json":
         body = await request.body()
         if len(body) > MAX_BYTES:
@@ -412,7 +416,38 @@ async def adjudicate_claim(request: Request) -> AdjudicationResponse:
             detail="Unsupported content type; use application/json or multipart/form-data.",
         )
 
-    claim, uploads = _pair_uploads(claim, raw_uploads)
+    return _pair_uploads(claim, raw_uploads)
+
+
+def describe_pipeline_error(exc: Exception) -> tuple[int, str]:
+    if isinstance(exc, TimeoutError):
+        return 504, "Claim adjudication timed out."
+    if isinstance(exc, ValueError):
+        status = 413 if "oversized" in str(exc).lower() else 400
+        return status, str(exc)
+    if isinstance(exc, RetrievalError):
+        return 503, "Policy retrieval service unavailable."
+    if isinstance(exc, ExtractionError):
+        msg = str(exc).lower()
+        status = 502 if ("invalid structured" in msg or "matching source quote" in msg) else 503
+        detail = "Entity extraction returned invalid output." if status == 502 else "Claim extraction service unavailable."
+        return status, detail
+    if isinstance(exc, AdjudicationError):
+        return 503, "Adjudication service unavailable."
+    if isinstance(exc, (VerificationError, PolicyDataError)):
+        return 500, "Verification or policy data error."
+    return 500, "Adjudication processing failed."
+
+
+@router.post(
+    "/claims/adjudicate",
+    response_model=AdjudicationResponse,
+    openapi_extra=ADJUDICATE_OPENAPI_EXTRA,
+)
+async def adjudicate_claim(request: Request) -> AdjudicationResponse:
+    settings = _settings(request)
+    deps = _pipeline_deps(request)
+    claim, uploads = await parse_adjudicate_request(request)
 
     # Lock around local Qdrant storage access when using an on-disk Qdrant client.
     qdrant_lock: threading.Lock | None = getattr(request.app.state, "qdrant_lock", None)
@@ -428,26 +463,9 @@ async def adjudicate_claim(request: Request) -> AdjudicationResponse:
             anyio.to_thread.run_sync(_run_pipeline),
             timeout=settings.request_timeout_seconds,
         )
-    except TimeoutError as exc:
-        logger.warning("Claim adjudication timed out")
-        raise HTTPException(status_code=504, detail="Claim adjudication timed out.") from exc
-    except ValueError as exc:
-        status = 413 if "oversized" in str(exc).lower() else 400
-        raise HTTPException(status_code=status, detail=str(exc)) from exc
-    except RetrievalError as exc:
-        logger.warning("Policy retrieval failed")
-        raise HTTPException(status_code=503, detail="Policy retrieval service unavailable.") from exc
-    except ExtractionError as exc:
-        logger.warning("Claim extraction failed")
-        msg = str(exc).lower()
-        status = 502 if ("invalid structured" in msg or "matching source quote" in msg) else 503
-        detail = "Entity extraction returned invalid output." if status == 502 else "Claim extraction service unavailable."
+    except Exception as exc:
+        status, detail = describe_pipeline_error(exc)
+        logger.warning("Claim adjudication failed (%s)", status)
         raise HTTPException(status_code=status, detail=detail) from exc
-    except AdjudicationError as exc:
-        logger.warning("Adjudication model failed")
-        raise HTTPException(status_code=503, detail="Adjudication service unavailable.") from exc
-    except (VerificationError, PolicyDataError) as exc:
-        logger.error("Verification or policy data failure")
-        raise HTTPException(status_code=500, detail="Verification or policy data error.") from exc
 
     return verification.response

@@ -56,6 +56,16 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(result.evidence[-1].page, 2)
         self.assertEqual(result.evidence[-1].document_id, "inv")
 
+    def test_labelled_bill_preserves_two_genuine_totals(self):
+        provider = Mock()
+        claim = ClaimIntake(claim_id="two-totals", entities=form(), documents=[{"document_id": "bill"}])
+        page = PageText(2, "Total billed amount: INR 10000.00\nGrand total: INR 12000.00", "native", False)
+        result = extract_claim(claim, {"bill": [page]}, extract=provider)
+        provider.assert_not_called()
+        self.assertIsNone(result.entities.billed_amount)
+        self.assertEqual([issue.field for issue in result.clarifications], ["billed_amount"])
+        self.assertTrue(all(f.page == 2 for f in result.evidence if f.source == "document"))
+
     def test_missing_policy_date_amount_and_utilization(self):
         result = extract_claim(ClaimIntake(claim_id="C4"))
         self.assertTrue({"policy_id", "service_start", "billed_amount"} <= {q.field for q in result.clarifications})
@@ -109,12 +119,62 @@ class ExtractionTests(unittest.TestCase):
                 self.assertEqual(str(result.entities.billed_amount), "1200.50")
                 self.assertEqual(result.entities.currency, expected)
                 self.assertTrue(all(item.excerpt == claim.narrative for item in result.evidence))
+        prior_claim = ClaimIntake(claim_id="CP", narrative="Prior payments: INR 0.00")
+        prior_res = extract_claim(
+            prior_claim,
+            extract=lambda _: {"facts": [observation("prior_annual_payments", "INR 0.00", prior_claim.narrative)]},
+        )
+        self.assertEqual(str(prior_res.entities.prior_annual_payments), "0.00")
+        self.assertIsNone(prior_res.entities.currency)
 
     def test_ambiguous_date_remains_unknown(self):
         result = extract_claim(ClaimIntake(claim_id="C10", narrative="service 02/03/26"),
                                extract=lambda _: {"facts": [observation("service_start", "02/03/26")]})
         self.assertIsNone(result.entities.service_start)
         self.assertIn("service_start", [q.field for q in result.clarifications])
+
+    def test_large_document_chunks_and_whitespace_normalized_quotes(self):
+        filler = "\n".join(f"Line item {i}: Saline 500ml INR 120.00" for i in range(180))
+        big_text = (
+            "Policy ID: DEMO-CARE\n"
+            "Active Member: true\n"
+            "Enrolled On: 2026-01-01\n"
+            "Service Date: 2026-03-01\n"
+            "Procedure: inpatient\n"
+            "Elective Cosmetic: false\n"
+            f"{filler}\n"
+            "Prior Annual Payments: INR 0.00\n"
+            "Total\n   Billed Amount:   INR 10000.00\n"
+        )
+        seen_chunks = []
+
+        def chunk_extractor(chunk: str):
+            seen_chunks.append(chunk)
+            facts = []
+            if "Policy ID: DEMO-CARE" in chunk:
+                facts.extend(
+                    [
+                        observation("policy_id", "DEMO-CARE", "Policy ID: DEMO-CARE"),
+                        observation("active_member", "true", "Active Member: true"),
+                        observation("enrolled_on", "2026-01-01", "Enrolled On: 2026-01-01"),
+                        observation("service_start", "2026-03-01", "Service Date: 2026-03-01"),
+                        observation("procedure", "inpatient", "Procedure: inpatient"),
+                        observation("elective_cosmetic", "false", "Elective Cosmetic: false"),
+                    ]
+                )
+            if "Prior Annual Payments: INR 0.00" in chunk:
+                facts.append(observation("prior_annual_payments", "INR 0.00", "Prior Annual Payments: INR 0.00"))
+            if "Billed Amount" in chunk:
+                facts.append(observation("billed_amount", "INR 10000.00", "Total Billed Amount: INR 10000.00"))
+            return {"facts": facts}
+
+        claim = ClaimIntake(claim_id="BIG-DOC-1", documents=[{"document_id": "bill"}])
+        result = extract_claim(claim, {"bill": [PageText(1, big_text, "native", False)]}, extract=chunk_extractor)
+        self.assertGreater(len(seen_chunks), 1)
+        self.assertEqual(result.clarifications, [])
+        self.assertEqual(str(result.entities.billed_amount), "10000.00")
+        self.assertEqual(result.entities.currency, "INR")
+        self.assertEqual(str(result.entities.prior_annual_payments), "0.00")
 
 
 @unittest.skipUnless(os.getenv("CLAIMS_LIVE_EXTRACTION") == "1", "opt-in live model extraction")

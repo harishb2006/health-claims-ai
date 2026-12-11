@@ -124,6 +124,7 @@ export interface PolicyClauseSummary {
 }
 
 export interface PolicySummary {
+  status: "Verified rules" | "Limited public excerpt" | "Searchable only";
   policy_id: string;
   policy_version: string;
   source_type: SourceType;
@@ -144,6 +145,7 @@ export interface PolicyCatalogResponse {
 }
 
 export interface DemoClaimSample {
+  supporting_bill?: string | null;
   sample_id: string;
   title: string;
   description: string;

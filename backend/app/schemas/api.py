@@ -40,7 +40,13 @@ class PolicySummary(Schema):
     effective_through: date | None = None
     usage: Text | None = None
     clauses: list[PolicyClauseSummary]
+    status: Literal["Verified rules", "Limited public excerpt", "Searchable only"]
     unsupported_notes: list[Text] = Field(default_factory=list)
+
+
+class IndexProgress(Schema):
+    indexed: int = Field(ge=0)
+    total: int = Field(ge=0)
 
 
 class PolicyCatalogResponse(Schema):
@@ -50,6 +56,7 @@ class PolicyCatalogResponse(Schema):
 
 
 class DemoClaimSample(Schema):
+    supporting_bill: str | None = None
     sample_id: Text
     title: Text
     description: Text
