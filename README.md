@@ -83,3 +83,11 @@ Pass the M05 assessment to `backend.app.services.rule_engine.evaluate_rules`. It
 The single-service demo recognizes explicit inpatient, emergency and confirmed other categories. Ambiguous classification, an unresolved version or unknown required payment inputs yield Needs More Information. The public Medicare snapshot currently lacks the applicability facts needed to establish a payable decision. An explicitly identified Demo Care version can establish an out-of-term rejection; an unversioned claim outside known terms needs clarification. Money inputs must be whole paise below 10¹⁸ currency units. Deductible and rounded copay apply before the service and annual caps.
 
 Run `backend/venv/bin/python -m unittest backend.tests.test_rules -v` to reproduce the rule checks. The INR 51,000 inpatient fixture with INR 75,000 already paid yields INR 25,000 payable after both caps.
+
+## M07 policy-grounded explanation
+
+Call `adjudicate(intake, rules, hits)` with the M05 intake assessment, M06 rule assessment and M04 ranked evidence for the same claim and policy version. The selected chat model receives the normalized facts, mandatory rule findings, retrieved clauses and separately labeled historical examples. It proposes the outcome and selects the rule explanations and clause IDs that support its rationale. Python renders those statements with their original wording and copies amounts and review flags from the rule assessment.
+
+The service validates the selection and can request one correction. A second invalid response produces a draft labeled `rule_fallback` with a reason. A provider outage raises `AdjudicationError`. An unresolved policy can have an empty citation list. This draft is input to the later verification and confidence stage.
+
+Run `backend/venv/bin/python -m unittest backend.tests.test_adjudicator -v` for the offline tests. To exercise all four synthetic outcomes with local Gemma, set `CLAIMS_CHAT_PROVIDER=ollama` and `CLAIMS_LIVE_ADJUDICATION=1` for that command. Selecting `CLAIMS_CHAT_PROVIDER=gemini` uses the configured Gemini key.
