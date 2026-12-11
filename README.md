@@ -75,3 +75,11 @@ Use `extract_claim(claim, pages)` from `backend.app.services.entity_extractor`. 
 The assessment returns typed entities, field-level source observations, a date-matched policy version when determinable, and clarification questions. For example, when the form and invoice give different totals, the assessment preserves both observations and leaves the billed amount null. Confirmed zero prior payments and unknown prior payments remain distinct. Scanned values retain uncertainty until corroborated. The Medicare snapshot requires separate applicability evidence.
 
 Run `backend/venv/bin/python -m unittest backend.tests.test_extraction -v` from the repository root. Set `CLAIMS_LIVE_EXTRACTION=1` to include the live synthetic text and image smoke tests against the selected chat provider.
+
+## M06 deterministic rules
+
+Pass the M05 assessment to `backend.app.services.rule_engine.evaluate_rules`. It reads the selected Demo Care version's binding rules and clause text directly. The result carries a constrained decision, payable amount, rule-level citations, financial breakdown, outstanding questions and evidence-linked review signals. Evidence references such as `evidence[2]` identify observations in the same intake assessment. No model or vector store is needed.
+
+The single-service demo recognizes explicit inpatient, emergency and confirmed other categories. Ambiguous classification, an unresolved version or unknown required payment inputs yield Needs More Information. The public Medicare snapshot currently lacks the applicability facts needed to establish a payable decision. An explicitly identified Demo Care version can establish an out-of-term rejection; an unversioned claim outside known terms needs clarification. Money inputs must be whole paise below 10¹⁸ currency units. Deductible and rounded copay apply before the service and annual caps.
+
+Run `backend/venv/bin/python -m unittest backend.tests.test_rules -v` to reproduce the rule checks. The INR 51,000 inpatient fixture with INR 75,000 already paid yields INR 25,000 payable after both caps.
