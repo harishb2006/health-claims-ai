@@ -1,41 +1,135 @@
+"""FastAPI application entrypoint with client lifecycles, CORS, validation, and OpenAPI."""
 import logging
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic.json_schema import models_json_schema
+from qdrant_client import QdrantClient
 
+from .api.claims import router as claims_router
 from .api.health import router as health_router
 from .core.config import Settings
+from .pipeline.adjudication import PipelineDeps, default_transcriber, make_retriever
 from .schemas import AdjudicationResponse, ClaimIntake, PolicyClause
-
+from .services.claim_validator import KB
+from .services.embedding_service import GeminiEmbeddings
+from .services.retrieval_service import RetrievalError
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title=Settings().app_name, version="0.1.0")
+
+def _missing_embedding_retriever(claim, policy_id, policy_version):
+    raise RetrievalError("Set CLAIMS_PROVIDER_API_KEY when using an external Qdrant endpoint.")
 
 
-app.include_router(health_router)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = Settings()
+    app.state.settings = settings
+    app.state.knowledge_base = KB
+    app.state.qdrant_lock = None
 
+    qdrant_client: QdrantClient | None = None
+    embeddings: GeminiEmbeddings | None = None
+    retriever = None
 
-# Publish the milestone contracts before the processing endpoints exist.
-def contract_openapi():
-    spec = FastAPI.openapi(app)
-    if "ClaimIntake" not in spec["components"]["schemas"]:
-        _, contracts = models_json_schema(
-            [(ClaimIntake, "validation"), (PolicyClause, "validation"),
-             (AdjudicationResponse, "serialization")],
-            ref_template="#/components/schemas/{model}",
+    try:
+        if settings.qdrant_url:
+            qdrant_api_key = (
+                settings.qdrant_api_key.get_secret_value()
+                if settings.qdrant_api_key
+                else None
+            )
+            qdrant_client = QdrantClient(
+                url=settings.qdrant_url,
+                api_key=qdrant_api_key,
+                timeout=min(30, max(5, int(settings.request_timeout_seconds))),
+            )
+            if settings.provider_api_key:
+                embeddings = GeminiEmbeddings(settings)
+                retriever = make_retriever(qdrant_client, settings.qdrant_collection, embeddings.embed)
+            else:
+                retriever = _missing_embedding_retriever
+        else:
+            local_path = (
+                Path(settings.qdrant_path)
+                if settings.qdrant_path
+                else Path(__file__).resolve().parents[1] / ".qdrant"
+            )
+            if local_path.exists() and settings.provider_api_key:
+                qdrant_client = QdrantClient(path=str(local_path))
+                if qdrant_client.collection_exists(settings.qdrant_collection):
+                    embeddings = GeminiEmbeddings(settings)
+                    retriever = make_retriever(qdrant_client, settings.qdrant_collection, embeddings.embed)
+                    app.state.qdrant_lock = threading.Lock()
+                else:
+                    qdrant_client.close()
+                    qdrant_client = None
+
+        app.state.qdrant_client = qdrant_client
+        app.state.embeddings = embeddings
+        app.state.pipeline_deps = PipelineDeps(
+            transcribe=default_transcriber(settings),
+            retrieve=retriever,
+            knowledge_base=KB,
         )
-        spec["components"]["schemas"].update(contracts["$defs"])
-    return spec
+        yield
+    finally:
+        if qdrant_client is not None:
+            qdrant_client.close()
+        if embeddings is not None:
+            embeddings.client.close()
 
 
-app.openapi = contract_openapi
+def create_app(settings: Settings | None = None) -> FastAPI:
+    cfg = settings or Settings()
+    application = FastAPI(title=cfg.app_name, version="0.1.0", lifespan=lifespan)
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept"],
+    )
+
+    application.include_router(health_router)
+    application.include_router(claims_router)
+
+    def contract_openapi():
+        spec = FastAPI.openapi(application)
+        schemas = spec.setdefault("components", {}).setdefault("schemas", {})
+        missing = [
+            item
+            for item in (
+                (ClaimIntake, "validation"),
+                (PolicyClause, "validation"),
+                (AdjudicationResponse, "serialization"),
+            )
+            if item[0].__name__ not in schemas
+        ]
+        if missing:
+            _, contracts = models_json_schema(
+                missing,
+                ref_template="#/components/schemas/{model}",
+            )
+            schemas.update(contracts["$defs"])
+        return spec
+
+    application.openapi = contract_openapi
+
+    @application.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+        # Validation errors may contain raw document text or identifiers.
+        logger.warning("Request validation failed")
+        return JSONResponse(status_code=422, content={"detail": "Invalid request data"})
+
+    return application
 
 
-@app.exception_handler(RequestValidationError)
-async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
-    # Validation errors may contain raw document text or identifiers.
-    logger.warning("Request validation failed")
-    return JSONResponse(status_code=422, content={"detail": "Invalid request data"})
+app = create_app()
