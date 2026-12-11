@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  adjudicateClaim,
+  createClaim,
   checkHealth,
   extractDocument,
   fetchDemoClaims,
@@ -8,7 +8,7 @@ import {
 } from '../services/api.ts';
 import { buildClaimIntake, claimToFormState, emptyClaimForm, validateUploadFile } from '../services/format.ts';
 import type {
-  AdjudicationResponse,
+
   ClaimFormState,
   DemoClaimSample,
   DocumentExtractionResponse,
@@ -41,7 +41,7 @@ export function useAdjudication() {
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [result, setResult] = useState<AdjudicationResponse | null>(null);
+
   const [submittedPolicyId, setSubmittedPolicyId] = useState<string | null>(null);
   const [submittedPolicyVersion, setSubmittedPolicyVersion] = useState<string | null>(null);
 
@@ -119,13 +119,18 @@ export function useAdjudication() {
   const selectDemoSample = useCallback(
     (sample: DemoClaimSample) => {
       setSelectedSampleId(sample.sample_id);
-      setForm(claimToFormState(sample.claim));
+      const next = claimToFormState(sample.claim);
+      const bill = sample.supporting_bill
+        ? new File([sample.supporting_bill], sample.sample_id + '-bill.txt', { type: 'text/plain' })
+        : null;
+      setForm(next);
       setSubmitError(null);
-      setResult(null);
+
       setUploadError(null);
       setDocuments((prev) => {
         revokeUrls(prev);
-        return [];
+        return bill ? [{ localId: crypto.randomUUID(), file: bill, previewUrl: null,
+          extracting: false, extraction: null, extractError: null }] : [];
       });
     },
     [revokeUrls],
@@ -202,11 +207,10 @@ export function useAdjudication() {
       const files = documents.map((d) => d.file);
       setSubmittedPolicyId(intake.entities?.policy_id ?? null);
       setSubmittedPolicyVersion(intake.entities?.policy_version ?? null);
-      const response = await adjudicateClaim(intake, files);
-      setResult(response);
+      const response = await createClaim(intake, files);
       setApiStatus('online');
+      return response;
     } catch (err) {
-      setResult(null);
       setSubmitError(err instanceof Error ? err.message : 'Adjudication request failed.');
     } finally {
       setSubmitting(false);
@@ -218,7 +222,7 @@ export function useAdjudication() {
     setForm(emptyClaimForm());
     setSubmitError(null);
     setUploadError(null);
-    setResult(null);
+
     setSubmittedPolicyId(null);
     setSubmittedPolicyVersion(null);
     setDocuments((prev) => {
@@ -240,7 +244,7 @@ export function useAdjudication() {
     uploadError,
     submitting,
     submitError,
-    result,
+
     submittedPolicyId,
     submittedPolicyVersion,
     loadCatalog,

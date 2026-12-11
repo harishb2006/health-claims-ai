@@ -9,10 +9,10 @@ import type {
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_UPLOAD_EXTENSIONS = ['.txt', '.pdf', '.png', '.jpg', '.jpeg'] as const;
 
-export function emptyClaimForm(claimId = 'CLAIM-2026-001'): ClaimFormState {
+export function emptyClaimForm(claimId = 'CL-' + crypto.randomUUID().slice(0, 8).toUpperCase()): ClaimFormState {
   return {
     claim_id: claimId,
-    policy_id: 'DEMO-CARE',
+    policy_id: '',
     policy_version: '',
     narrative: '',
     procedure: '',
@@ -27,7 +27,7 @@ export function emptyClaimForm(claimId = 'CLAIM-2026-001'): ClaimFormState {
     service_start: '',
     service_end: '',
     billed_amount: '',
-    currency: 'INR',
+    currency: '',
     prior_annual_payments: '',
   };
 }
@@ -156,6 +156,32 @@ export function formatMoney(
   };
 }
 
+function toMinorUnits(amount: string): bigint | null {
+  const match = amount.trim().match(/^(\d+)(?:\.(\d{1,2}))?$/);
+  if (!match) return null;
+  const whole = BigInt(match[1]);
+  const frac = BigInt((match[2] ?? '').padEnd(2, '0'));
+  return whole * 100n + frac;
+}
+
+export function computeMemberShare(
+  claimed: string | null | undefined,
+  approved: string | null | undefined,
+  currency: string | null | undefined,
+): FormattedMoney {
+  if (!claimed || approved === null || approved === undefined) {
+    return { text: 'Undetermined (Null)', isUnknown: true, isZero: false };
+  }
+  const claimedMinor = toMinorUnits(claimed);
+  const approvedMinor = toMinorUnits(approved);
+  if (claimedMinor === null || approvedMinor === null) {
+    return { text: 'Undetermined (Null)', isUnknown: true, isZero: false };
+  }
+  const diff = claimedMinor > approvedMinor ? claimedMinor - approvedMinor : 0n;
+  const major = `${diff / 100n}.${String(diff % 100n).padStart(2, '0')}`;
+  return formatMoney(major, currency);
+}
+
 export function validateUploadFile(file: { name: string; size: number }): string | null {
   const lower = file.name.toLowerCase();
   const hasAllowedExt = ALLOWED_UPLOAD_EXTENSIONS.some((ext) => lower.endsWith(ext));
@@ -185,6 +211,7 @@ export function resolvePolicySourceLabel(
   if (!match) {
     return { label: `Unverified Scope (${policyId})`, kind: 'unresolved' };
   }
+  if (match.status === 'Searchable only') return { label: 'Searchable only', kind: 'unresolved' };
   if (match.source_type === 'public_policy') {
     return { label: 'Public Policy Excerpt', kind: 'public' };
   }

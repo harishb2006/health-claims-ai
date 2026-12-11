@@ -27,7 +27,7 @@ def build_query(claim: ClaimIntake) -> str:
 
 def retrieve(client: QdrantClient, collection: str, embed: Callable, claim: ClaimIntake,
              policy_id: str, policy_version: str, *, history: bool = False,
-             limit: int = 5) -> list[RankedEvidence]:
+             limit: int = 5, searchable_only: bool = False) -> list[RankedEvidence]:
     """Search clauses by default. Request advisory examples in a separate call."""
     if not policy_id.strip() or not policy_version.strip() or not 1 <= limit <= 50:
         raise ValueError("Provide a policy, version and limit from 1 to 50")
@@ -42,7 +42,7 @@ def retrieve(client: QdrantClient, collection: str, embed: Callable, claim: Clai
     scope = models.Filter(must=[
         models.FieldCondition(key="policy_id", match=models.MatchValue(value=policy_id)),
         models.FieldCondition(key="policy_version", match=models.MatchValue(value=policy_version)),
-        models.FieldCondition(key="binding", match=models.MatchValue(value=not history)),
+        models.FieldCondition(key="binding", match=models.MatchValue(value=not (history or searchable_only))),
         models.FieldCondition(key="source_type", match=models.MatchAny(any=types)),
     ])
     try:

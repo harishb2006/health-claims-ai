@@ -7,7 +7,7 @@ from ..core.config import Settings
 def chat_model(settings: Settings):
     if settings.chat_provider == "ollama":
         return ChatOllama(model=settings.ollama_model, base_url=settings.ollama_url,
-                          reasoning=False, temperature=0, num_predict=4096,
+                          reasoning=False, temperature=0, num_ctx=16384, num_predict=4096,
                           client_kwargs={"timeout": 180, "trust_env": False, "headers": {"Connection": "close"}})
     if not settings.provider_api_key:
         raise ValueError("A server-side key is required for Gemini")

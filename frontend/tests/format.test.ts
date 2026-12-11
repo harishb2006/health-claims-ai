@@ -5,6 +5,7 @@ import {
   MAX_UPLOAD_BYTES,
   buildClaimIntake,
   claimToFormState,
+  computeMemberShare,
   emptyClaimForm,
   formatMoney,
   resolvePolicySourceLabel,
@@ -77,6 +78,7 @@ test('resolvePolicySourceLabel identifies synthetic, public, and unresolved scop
       policy_version: '2026.1',
       source_type: 'synthetic_policy',
       title: 'Demo Care',
+      status: 'Verified rules',
       clauses: [],
       unsupported_notes: [],
     },
@@ -85,6 +87,7 @@ test('resolvePolicySourceLabel identifies synthetic, public, and unresolved scop
       policy_version: 'USCODE-2023',
       source_type: 'public_policy',
       title: 'Medicare',
+      status: 'Limited public excerpt',
       clauses: [],
       unsupported_notes: [],
     },
@@ -92,5 +95,15 @@ test('resolvePolicySourceLabel identifies synthetic, public, and unresolved scop
 
   assert.equal(resolvePolicySourceLabel(catalog, 'DEMO-CARE', '2026.1').kind, 'synthetic');
   assert.equal(resolvePolicySourceLabel(catalog, 'US-MEDICARE-1395Y', 'USCODE-2023').kind, 'public');
+  const uploaded: PolicySummary = { ...catalog[0], policy_id: 'TEST', status: 'Searchable only' };
+  assert.equal(resolvePolicySourceLabel([uploaded], 'TEST', '2026.1').label, 'Searchable only');
   assert.equal(resolvePolicySourceLabel(catalog, null, null).kind, 'unresolved');
+});
+
+test('computeMemberShare calculates exact claimant share and preserves undetermined null', () => {
+  assert.equal(computeMemberShare('10000.00', '8100.00', 'INR').text, 'INR 1,900.00');
+  assert.equal(computeMemberShare('10000.00', '0.00', 'INR').text, 'INR 10,000.00');
+  assert.equal(computeMemberShare('10000.00', '10000.00', 'INR').isZero, true);
+  assert.equal(computeMemberShare('10000.00', null, 'INR').isUnknown, true);
+  assert.equal(computeMemberShare(null, '8100.00', 'INR').isUnknown, true);
 });

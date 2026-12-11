@@ -59,7 +59,9 @@ class ApiIntegrationTests(unittest.TestCase):
         self.qdrant = QdrantClient(":memory:")
         self.addCleanup(self.qdrant.close)
         index_policies(self.qdrant, "kb", KB, embed, 6)
-        self.app = create_app(Settings(_env_file=None))
+        catalog_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(catalog_dir.cleanup)
+        self.app = create_app(Settings(_env_file=None, policy_catalog_path=Path(catalog_dir.name) / "catalog.sqlite3"))
 
     def _with_deps(self, deps: PipelineDeps) -> TestClient:
         client = TestClient(self.app)

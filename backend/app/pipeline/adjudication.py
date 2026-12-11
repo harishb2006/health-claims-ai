@@ -31,6 +31,16 @@ class UploadedDocument:
     data: bytes
 
 
+PIPELINE_STAGES: tuple[tuple[str, str], ...] = (
+    ("extract_documents", "Document Extraction"),
+    ("extract_entities", "Entity Extraction & Validation"),
+    ("retrieve_evidence", "Policy Retrieval"),
+    ("evaluate_deterministic_rules", "Deterministic Policy Rules"),
+    ("adjudicate_explanation", "Policy-Grounded Explanation"),
+    ("verify_decision", "Verification & Confidence"),
+)
+
+
 @dataclass
 class PipelineDeps:
     transcribe: Callable[[bytes, str], str] | None = None
@@ -38,6 +48,7 @@ class PipelineDeps:
     retrieve: Callable[[ClaimIntake, str, str], list[RankedEvidence]] | None = None
     invoke_adjudicator: Callable | None = None
     knowledge_base: Path = field(default_factory=lambda: KB)
+    on_stage: Callable[[str, str], None] | None = None
 
 
 class AdjudicationState(TypedDict, total=False):
@@ -111,7 +122,12 @@ def build_adjudication_graph(deps: PipelineDeps | None = None):
     """Compile the M03-M08 claim adjudication LangGraph workflow."""
     resolved = deps or PipelineDeps()
 
+    def notify(stage: str, status: str) -> None:
+        if resolved.on_stage is not None:
+            resolved.on_stage(stage, status)
+
     def extract_documents(state: AdjudicationState) -> dict[str, Any]:
+        notify("extract_documents", "running")
         pages: dict[str, list[PageText]] = {
             doc_id: list(doc_pages)
             for doc_id, doc_pages in state.get("preextracted_pages", {}).items()
@@ -125,22 +141,27 @@ def build_adjudication_graph(deps: PipelineDeps | None = None):
                     transcribe=resolved.transcribe,
                 )
             pages[upload.document_id] = extracted
+        notify("extract_documents", "completed")
         return {"pages": pages}
 
     def extract_entities(state: AdjudicationState) -> dict[str, Any]:
+        notify("extract_entities", "running")
         intake = extract_claim(
             state["claim"],
             state.get("pages"),
             extract=resolved.extract,
         )
+        notify("extract_entities", "completed")
         return {"intake": intake}
 
     def retrieve_evidence(state: AdjudicationState) -> dict[str, Any]:
+        notify("retrieve_evidence", "running")
         intake = state["intake"]
         claim = state["claim"]
         policy_id = intake.entities.policy_id
         version = intake.applicable_policy_version
         if not policy_id or not version or resolved.retrieve is None:
+            notify("retrieve_evidence", "completed")
             return {"hits": []}
         retrieval_claim = ClaimIntake(
             claim_id=claim.claim_id,
@@ -150,22 +171,28 @@ def build_adjudication_graph(deps: PipelineDeps | None = None):
             documents=claim.documents,
         )
         hits = resolved.retrieve(retrieval_claim, policy_id, version)
+        notify("retrieve_evidence", "completed")
         return {"hits": list(hits)}
 
     def evaluate_deterministic_rules(state: AdjudicationState) -> dict[str, Any]:
+        notify("evaluate_deterministic_rules", "running")
         rules = evaluate_rules(state["intake"], knowledge_base=resolved.knowledge_base)
+        notify("evaluate_deterministic_rules", "completed")
         return {"rules": rules}
 
     def adjudicate_explanation(state: AdjudicationState) -> dict[str, Any]:
+        notify("adjudicate_explanation", "running")
         draft = adjudicate(
             state["intake"],
             state["rules"],
             state.get("hits", ()),
             invoke=resolved.invoke_adjudicator,
         )
+        notify("adjudicate_explanation", "completed")
         return {"draft": draft}
 
     def verify_decision(state: AdjudicationState) -> dict[str, Any]:
+        notify("verify_decision", "running")
         verification = verify_adjudication(
             state["intake"],
             state["rules"],
@@ -173,6 +200,7 @@ def build_adjudication_graph(deps: PipelineDeps | None = None):
             state.get("hits", ()),
             knowledge_base=resolved.knowledge_base,
         )
+        notify("verify_decision", "completed")
         return {"verification": verification, "response": verification.response}
 
     graph = StateGraph(AdjudicationState)

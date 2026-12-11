@@ -34,7 +34,7 @@ export function PolicySelector({
                 : 'border-teal-200 bg-teal-50 text-teal-800'
             }`}
           >
-            {selected.source_type === 'public_policy' ? 'Public Statutory Excerpt' : 'Synthetic Policy'}
+            {selected.status}
           </span>
         )}
       </div>
@@ -53,7 +53,7 @@ export function PolicySelector({
             <option value="">Unresolved / Let intake decide</option>
             {policies.map((p) => (
               <option key={`${p.policy_id}-${p.policy_version}`} value={p.policy_id}>
-                {p.policy_id} ({p.policy_version}) — {p.source_type === 'public_policy' ? 'Public' : 'Synthetic'}
+                {p.policy_id} ({p.policy_version}) — {p.status}
               </option>
             ))}
           </select>

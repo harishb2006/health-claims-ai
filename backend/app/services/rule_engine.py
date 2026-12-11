@@ -135,6 +135,10 @@ def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> Ru
             issues[field] = MissingInformation(field=field, reason=question)
             result.missing_information.append(issues[field])
 
+    if "final_bill" in issues or "service_confirmation" in issues:
+        result.reasoning = "The submitted estimate does not establish the final expense or completed service."
+        return result
+
     version = intake.applicable_policy_version or facts.policy_version
     if (facts.policy_id != "DEMO-CARE" or not version or not facts.service_start
             or (facts.policy_version and facts.policy_version != version)):

@@ -12,6 +12,10 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
     )
 
+    policy_admin_key: SecretStr | None = Field(default=None, repr=False, exclude=True)
+    policy_catalog_path: Path = Path(__file__).resolve().parents[2] / ".policy-library.sqlite3"
+    mongodb_uri: SecretStr = SecretStr("mongodb://127.0.0.1:27017")
+    mongodb_database: str = "claims_ai"
     app_name: str = Field(default="Claims AI", min_length=1)
     provider_api_key: SecretStr | None = Field(default=None, repr=False, exclude=True)
     chat_provider: Literal["ollama", "gemini"] = "ollama"
@@ -25,6 +29,11 @@ class Settings(BaseSettings):
     qdrant_path: str | None = None
     qdrant_collection: str = Field(default="claims_m03_v1", min_length=1)
     cors_origins: list[str] = Field(
-        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+        default_factory=lambda: [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:5174",
+            "http://127.0.0.1:5174",
+        ]
     )
     request_timeout_seconds: float = Field(default=180.0, gt=0)
