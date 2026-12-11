@@ -124,3 +124,13 @@ npm --prefix frontend run lint
 npm --prefix frontend test
 npm --prefix frontend run build
 ```
+
+## M11 evaluation benchmark
+
+`evaluation/sample_claims.json` and `evaluation/expected_results.json` define 12 synthetic benchmark claims (3 per outcome, including native `.txt`, scanned `.png`, conflicting invoice, and public Medicare cases). Run the live pipeline benchmark with:
+
+```bash
+backend/venv/bin/python -m evaluation.evaluate
+```
+
+This writes `evaluation/results.json` and computes decision accuracy, confusion matrix, per-class precision/recall, false approval/rejection counts, amount accuracy, citation validity, fraud-signal accuracy, and latency. Measured findings and manual explanation review notes are recorded in [docs/EVALUATION_REPORT.md](docs/EVALUATION_REPORT.md).

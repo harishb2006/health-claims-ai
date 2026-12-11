@@ -1,0 +1,1694 @@
+{
+  "benchmark_version": "1.0.0",
+  "executed_at_utc": "2026-12-11T05:13:37.078735+00:00",
+  "configuration": {
+    "chat_provider": "ollama",
+    "chat_model": "gemma4:e2b",
+    "embedding_model": "gemini-embedding-2",
+    "retrieval_active": false,
+    "retrieval_note": "Dense Qdrant retrieval not configured (no Gemini embedding key / local .qdrant index); mandatory deterministic rules and KB verification executed directly."
+  },
+  "metrics": {
+    "total_claims": 12,
+    "completed_runs": 12,
+    "error_runs": 0,
+    "decision_accuracy": 0.8333,
+    "decision_correct_count": 10,
+    "confusion_matrix": {
+      "Approve": {
+        "Approve": 1,
+        "Partially Approve": 0,
+        "Reject": 0,
+        "Needs More Information": 2
+      },
+      "Partially Approve": {
+        "Approve": 0,
+        "Partially Approve": 3,
+        "Reject": 0,
+        "Needs More Information": 0
+      },
+      "Reject": {
+        "Approve": 0,
+        "Partially Approve": 0,
+        "Reject": 3,
+        "Needs More Information": 0
+      },
+      "Needs More Information": {
+        "Approve": 0,
+        "Partially Approve": 0,
+        "Reject": 0,
+        "Needs More Information": 3
+      }
+    },
+    "per_class_metrics": {
+      "Approve": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.3333
+      },
+      "Partially Approve": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "Reject": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "Needs More Information": {
+        "tp": 3,
+        "fp": 2,
+        "fn": 0,
+        "precision": 0.6,
+        "recall": 1.0
+      }
+    },
+    "false_approval_definition": "Predicting Approve/Partially Approve for expected Reject or Needs More Information, or predicting full Approve when expected Partially Approve.",
+    "false_approvals": [],
+    "false_rejection_definition": "Predicting Reject when ground truth is Approve, Partially Approve, or Needs More Information.",
+    "false_rejections": [],
+    "amount_accuracy_determinable": 0.7778,
+    "determinable_correct_count": 7,
+    "determinable_total_count": 9,
+    "unresolved_null_amount_accuracy": 1.0,
+    "citation_validity_rate": 1.0,
+    "valid_citations_count": 28,
+    "total_citations_count": 28,
+    "expected_clause_coverage_rate": 0.7273,
+    "review_flag_accuracy": 0.8333,
+    "fraud_signal_accuracy": 1.0,
+    "retrieval_recall_at_5": "N/A",
+    "latency_seconds": {
+      "total": 45.073,
+      "mean": 3.756,
+      "min": 1.138,
+      "max": 13.54
+    }
+  },
+  "runs": [
+    {
+      "claim_id": "EVAL-01",
+      "scenario": "Covered emergency care (structured + narrative)",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 13.54,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-01",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Approve",
+        "expected_approved_amount": "10000.00",
+        "amount_determinable": true,
+        "expected_any_clauses": [
+          "DC-2",
+          "DC-5",
+          "DC-6"
+        ],
+        "expected_review_required": false,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": [
+          "DC-2",
+          "DC-5",
+          "DC-6"
+        ],
+        "expected_rationale": "Active member emergency service on 2026-03-01 has zero waiting period, zero deductible, zero copay, and falls within INR 20,000 per-claim and INR 100,000 annual limits."
+      },
+      "response": {
+        "claim_id": "EVAL-01",
+        "decision": "Needs More Information",
+        "reasoning": "Policy applicability or material claim facts require clarification. Please confirm the exact service end in a standard format. Policy citations are unavailable because an applicable policy or version has not been verified.",
+        "policy_citations": [],
+        "claimed_amount": "10000.00",
+        "currency": "INR",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=0.00 (w=0.30), consistency=1.00 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.00 (w=0.25); verified_citations=0, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=1, uncertain_facts=0/12, review_signals=0, citations_unavailable_for_unresolved_policy=true.",
+        "review_required": true,
+        "approved_amount": null,
+        "confidence_score": 0.29,
+        "financial_breakdown": null,
+        "evidence": [],
+        "rule_results": [],
+        "fraud_signals": [],
+        "missing_information": [
+          {
+            "field": "service_end",
+            "reason": "Please confirm the exact service end in a standard format."
+          }
+        ]
+      }
+    },
+    {
+      "claim_id": "EVAL-02",
+      "scenario": "Covered emergency care with native TXT bill attachment",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 3.853,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-02",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Approve",
+        "expected_approved_amount": "18500.00",
+        "amount_determinable": true,
+        "expected_any_clauses": [
+          "DC-2",
+          "DC-5",
+          "DC-6"
+        ],
+        "expected_review_required": false,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": [
+          "DC-2",
+          "DC-5",
+          "DC-6"
+        ],
+        "expected_rationale": "Attached bill confirms emergency treatment of INR 18,500.00 on 2026-02-15; no member share applies and INR 90,000 remaining annual limit covers full bill."
+      },
+      "response": {
+        "claim_id": "EVAL-02",
+        "decision": "Needs More Information",
+        "reasoning": "Policy applicability or material claim facts require clarification. Please confirm the exact service start in a standard format. Policy citations are unavailable because an applicable policy or version has not been verified.",
+        "policy_citations": [],
+        "claimed_amount": "18500.00",
+        "currency": "INR",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=0.00 (w=0.30), consistency=1.00 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.00 (w=0.25); verified_citations=0, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=1, uncertain_facts=0/14, review_signals=0, citations_unavailable_for_unresolved_policy=true.",
+        "review_required": true,
+        "approved_amount": null,
+        "confidence_score": 0.29,
+        "financial_breakdown": null,
+        "evidence": [],
+        "rule_results": [],
+        "fraud_signals": [],
+        "missing_information": [
+          {
+            "field": "service_start",
+            "reason": "Please confirm the exact service start in a standard format."
+          }
+        ]
+      }
+    },
+    {
+      "claim_id": "EVAL-03",
+      "scenario": "Covered emergency on term end boundary at exact per-claim and annual cap",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 1.563,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-03",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Approve",
+        "expected_approved_amount": "20000.00",
+        "amount_determinable": true,
+        "expected_any_clauses": [
+          "DC-1",
+          "DC-5",
+          "DC-6"
+        ],
+        "expected_review_required": false,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": [
+          "DC-1",
+          "DC-5",
+          "DC-6"
+        ],
+        "expected_rationale": "2026-12-31 is inclusive in the 2026 term; emergency payable equals INR 20,000.00 per-claim cap and INR 20,000.00 remaining annual balance."
+      },
+      "response": {
+        "claim_id": "EVAL-03",
+        "decision": "Approve",
+        "reasoning": "Policy member share and limits leave 20000.00 INR payable on 20000.00 billed. Active membership and service dates meet the policy terms. Service category is covered. No elective cosmetic exclusion reported. 364 calendar days elapsed against a 0-day minimum.",
+        "policy_citations": [
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+            "clause_id": "DC-1",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+            "clause_id": "DC-2",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+            "clause_id": "DC-3",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+            "clause_id": "DC-4",
+            "page": null
+          }
+        ],
+        "claimed_amount": "20000.00",
+        "currency": "INR",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=1.00 (w=0.30), consistency=1.00 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.80 (w=0.25); verified_citations=4, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=0, uncertain_facts=0/9, review_signals=0.",
+        "review_required": false,
+        "approved_amount": "20000.00",
+        "confidence_score": 0.9,
+        "financial_breakdown": {
+          "deductible_amount": "0.00",
+          "copay_amount": "0.00",
+          "excluded_amount": "0"
+        },
+        "evidence": [],
+        "rule_results": [
+          {
+            "rule_id": "DC-R1",
+            "result": "pass",
+            "explanation": "Active membership and service dates meet the policy terms.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+                "clause_id": "DC-1",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R2",
+            "result": "pass",
+            "explanation": "Service category is covered.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+                "clause_id": "DC-2",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R3",
+            "result": "pass",
+            "explanation": "No elective cosmetic exclusion reported.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+                "clause_id": "DC-3",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R4",
+            "result": "pass",
+            "explanation": "364 calendar days elapsed against a 0-day minimum.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+                "clause_id": "DC-4",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R5",
+            "result": "pass",
+            "explanation": "Applied deductible 0.00 then copay 0.00.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay.",
+                "clause_id": "DC-5",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R6",
+            "result": "pass",
+            "explanation": "Per-claim limit leaves 20000.00; annual balance is 20000.00.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Cap the resulting payment at INR 30,000 per inpatient claim or INR 20,000 per emergency claim, then at the unused portion of the INR 100,000 member benefit for calendar year 2026. Subtract verified prior payments from the annual cap and floor the remainder at zero.",
+                "clause_id": "DC-6",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R7",
+            "result": "pass",
+            "explanation": "Policy member share and limits leave 20000.00 INR payable on 20000.00 billed.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+                "clause_id": "DC-7",
+                "page": null
+              }
+            ]
+          }
+        ],
+        "fraud_signals": [],
+        "missing_information": []
+      }
+    },
+    {
+      "claim_id": "EVAL-04",
+      "scenario": "Inpatient deductible and 10% copay on exact 30-day waiting boundary",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 1.663,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-04",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Partially Approve",
+        "expected_approved_amount": "8100.00",
+        "amount_determinable": true,
+        "expected_any_clauses": [
+          "DC-4",
+          "DC-5"
+        ],
+        "expected_review_required": false,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": [
+          "DC-4",
+          "DC-5"
+        ],
+        "expected_rationale": "30 elapsed days from 2026-01-01 to 2026-01-31 satisfies inpatient wait; INR 1,000 deductible and 10% copay (INR 900) leave INR 8,100.00 payable."
+      },
+      "response": {
+        "claim_id": "EVAL-04",
+        "decision": "Partially Approve",
+        "reasoning": "Policy member share and limits leave 8100.00 INR payable on 10000.00 billed. Active membership and service dates meet the policy terms. Service category is covered. No elective cosmetic exclusion reported. Applied deductible 1000.00 then copay 900.00.",
+        "policy_citations": [
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+            "clause_id": "DC-1",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+            "clause_id": "DC-2",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+            "clause_id": "DC-3",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay.",
+            "clause_id": "DC-5",
+            "page": null
+          }
+        ],
+        "claimed_amount": "10000.00",
+        "currency": "INR",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=1.00 (w=0.30), consistency=1.00 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.80 (w=0.25); verified_citations=4, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=0, uncertain_facts=0/9, review_signals=0.",
+        "review_required": false,
+        "approved_amount": "8100.00",
+        "confidence_score": 0.9,
+        "financial_breakdown": {
+          "deductible_amount": "1000.00",
+          "copay_amount": "900.00",
+          "excluded_amount": "0"
+        },
+        "evidence": [],
+        "rule_results": [
+          {
+            "rule_id": "DC-R1",
+            "result": "pass",
+            "explanation": "Active membership and service dates meet the policy terms.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+                "clause_id": "DC-1",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R2",
+            "result": "pass",
+            "explanation": "Service category is covered.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+                "clause_id": "DC-2",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R3",
+            "result": "pass",
+            "explanation": "No elective cosmetic exclusion reported.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+                "clause_id": "DC-3",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R4",
+            "result": "pass",
+            "explanation": "30 calendar days elapsed against a 30-day minimum.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+                "clause_id": "DC-4",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R5",
+            "result": "pass",
+            "explanation": "Applied deductible 1000.00 then copay 900.00.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay.",
+                "clause_id": "DC-5",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R6",
+            "result": "pass",
+            "explanation": "Per-claim limit leaves 8100.00; annual balance is 100000.00.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Cap the resulting payment at INR 30,000 per inpatient claim or INR 20,000 per emergency claim, then at the unused portion of the INR 100,000 member benefit for calendar year 2026. Subtract verified prior payments from the annual cap and floor the remainder at zero.",
+                "clause_id": "DC-6",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R7",
+            "result": "pass",
+            "explanation": "Policy member share and limits leave 8100.00 INR payable on 10000.00 billed.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+                "clause_id": "DC-7",
+                "page": null
+              }
+            ]
+          }
+        ],
+        "fraud_signals": [],
+        "missing_information": []
+      }
+    },
+    {
+      "claim_id": "EVAL-05",
+      "scenario": "Inpatient per-claim cap (INR 30,000 limit)",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 2.616,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-05",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Partially Approve",
+        "expected_approved_amount": "30000.00",
+        "amount_determinable": true,
+        "expected_any_clauses": [
+          "DC-5",
+          "DC-6"
+        ],
+        "expected_review_required": false,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": [
+          "DC-5",
+          "DC-6"
+        ],
+        "expected_rationale": "INR 45,000 minus INR 1,000 deductible and 10% copay (INR 4,400) equals INR 39,600, capped at INR 30,000.00 per inpatient claim."
+      },
+      "response": {
+        "claim_id": "EVAL-05",
+        "decision": "Partially Approve",
+        "reasoning": "Policy member share and limits leave 30000.00 INR payable on 45000.00 billed. Active membership and service dates meet the policy terms. Service category is covered. No elective cosmetic exclusion reported. 129 calendar days elapsed against a 30-day minimum.",
+        "policy_citations": [
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+            "clause_id": "DC-1",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+            "clause_id": "DC-2",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+            "clause_id": "DC-3",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+            "clause_id": "DC-4",
+            "page": null
+          }
+        ],
+        "claimed_amount": "45000.00",
+        "currency": "INR",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=1.00 (w=0.30), consistency=1.00 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.80 (w=0.25); verified_citations=4, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=0, uncertain_facts=0/9, review_signals=0.",
+        "review_required": false,
+        "approved_amount": "30000.00",
+        "confidence_score": 0.9,
+        "financial_breakdown": {
+          "deductible_amount": "1000.00",
+          "copay_amount": "4400.00",
+          "excluded_amount": "0"
+        },
+        "evidence": [],
+        "rule_results": [
+          {
+            "rule_id": "DC-R1",
+            "result": "pass",
+            "explanation": "Active membership and service dates meet the policy terms.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+                "clause_id": "DC-1",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R2",
+            "result": "pass",
+            "explanation": "Service category is covered.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+                "clause_id": "DC-2",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R3",
+            "result": "pass",
+            "explanation": "No elective cosmetic exclusion reported.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+                "clause_id": "DC-3",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R4",
+            "result": "pass",
+            "explanation": "129 calendar days elapsed against a 30-day minimum.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+                "clause_id": "DC-4",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R5",
+            "result": "pass",
+            "explanation": "Applied deductible 1000.00 then copay 4400.00.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay.",
+                "clause_id": "DC-5",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R6",
+            "result": "pass",
+            "explanation": "Per-claim limit leaves 30000.00; annual balance is 100000.00.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Cap the resulting payment at INR 30,000 per inpatient claim or INR 20,000 per emergency claim, then at the unused portion of the INR 100,000 member benefit for calendar year 2026. Subtract verified prior payments from the annual cap and floor the remainder at zero.",
+                "clause_id": "DC-6",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R7",
+            "result": "pass",
+            "explanation": "Policy member share and limits leave 30000.00 INR payable on 45000.00 billed.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+                "clause_id": "DC-7",
+                "page": null
+              }
+            ]
+          }
+        ],
+        "fraud_signals": [],
+        "missing_information": []
+      }
+    },
+    {
+      "claim_id": "EVAL-06",
+      "scenario": "Inpatient per-claim cap plus remaining annual coverage limit",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 2.569,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-06",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Partially Approve",
+        "expected_approved_amount": "25000.00",
+        "amount_determinable": true,
+        "expected_any_clauses": [
+          "DC-5",
+          "DC-6"
+        ],
+        "expected_review_required": false,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": [
+          "DC-5",
+          "DC-6"
+        ],
+        "expected_rationale": "INR 51,000 after deductible and copay (INR 45,000) is reduced to INR 30,000 per-claim cap and then INR 25,000.00 remaining annual limit."
+      },
+      "response": {
+        "claim_id": "EVAL-06",
+        "decision": "Partially Approve",
+        "reasoning": "Policy member share and limits leave 25000.00 INR payable on 51000.00 billed. Active membership and service dates meet the policy terms. Service category is covered. No elective cosmetic exclusion reported. Applied deductible 1000.00 then copay 5000.00.",
+        "policy_citations": [
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+            "clause_id": "DC-1",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+            "clause_id": "DC-2",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+            "clause_id": "DC-3",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay.",
+            "clause_id": "DC-5",
+            "page": null
+          }
+        ],
+        "claimed_amount": "51000.00",
+        "currency": "INR",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=1.00 (w=0.30), consistency=1.00 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.80 (w=0.25); verified_citations=4, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=0, uncertain_facts=0/9, review_signals=0.",
+        "review_required": false,
+        "approved_amount": "25000.00",
+        "confidence_score": 0.9,
+        "financial_breakdown": {
+          "deductible_amount": "1000.00",
+          "copay_amount": "5000.00",
+          "excluded_amount": "0"
+        },
+        "evidence": [],
+        "rule_results": [
+          {
+            "rule_id": "DC-R1",
+            "result": "pass",
+            "explanation": "Active membership and service dates meet the policy terms.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+                "clause_id": "DC-1",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R2",
+            "result": "pass",
+            "explanation": "Service category is covered.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+                "clause_id": "DC-2",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R3",
+            "result": "pass",
+            "explanation": "No elective cosmetic exclusion reported.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+                "clause_id": "DC-3",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R4",
+            "result": "pass",
+            "explanation": "170 calendar days elapsed against a 30-day minimum.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+                "clause_id": "DC-4",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R5",
+            "result": "pass",
+            "explanation": "Applied deductible 1000.00 then copay 5000.00.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay.",
+                "clause_id": "DC-5",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R6",
+            "result": "pass",
+            "explanation": "Per-claim limit leaves 30000.00; annual balance is 25000.00.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Cap the resulting payment at INR 30,000 per inpatient claim or INR 20,000 per emergency claim, then at the unused portion of the INR 100,000 member benefit for calendar year 2026. Subtract verified prior payments from the annual cap and floor the remainder at zero.",
+                "clause_id": "DC-6",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R7",
+            "result": "pass",
+            "explanation": "Policy member share and limits leave 25000.00 INR payable on 51000.00 billed.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+                "clause_id": "DC-7",
+                "page": null
+              }
+            ]
+          }
+        ],
+        "fraud_signals": [],
+        "missing_information": []
+      }
+    },
+    {
+      "claim_id": "EVAL-07",
+      "scenario": "Elective cosmetic exclusion in inpatient setting",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 2.084,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-07",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Reject",
+        "expected_approved_amount": "0.00",
+        "amount_determinable": true,
+        "expected_any_clauses": [
+          "DC-3"
+        ],
+        "expected_review_required": false,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": [
+          "DC-3"
+        ],
+        "expected_rationale": "Elective cosmetic treatment is expressly excluded under DC-3 even in an inpatient setting, yielding zero payable."
+      },
+      "response": {
+        "claim_id": "EVAL-07",
+        "decision": "Reject",
+        "reasoning": "Elective cosmetic treatment is excluded. A verified disqualifier independently determines zero payable.",
+        "policy_citations": [
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+            "clause_id": "DC-3",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+            "clause_id": "DC-7",
+            "page": null
+          }
+        ],
+        "claimed_amount": "12000.00",
+        "currency": "INR",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=1.00 (w=0.30), consistency=1.00 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.80 (w=0.25); verified_citations=2, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=0, uncertain_facts=0/9, review_signals=0.",
+        "review_required": false,
+        "approved_amount": "0.00",
+        "confidence_score": 0.9,
+        "financial_breakdown": null,
+        "evidence": [],
+        "rule_results": [
+          {
+            "rule_id": "DC-R1",
+            "result": "pass",
+            "explanation": "Active membership and service dates meet the policy terms.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+                "clause_id": "DC-1",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R2",
+            "result": "pass",
+            "explanation": "Service category is covered.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+                "clause_id": "DC-2",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R3",
+            "result": "fail",
+            "explanation": "Elective cosmetic treatment is excluded.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+                "clause_id": "DC-3",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R4",
+            "result": "pass",
+            "explanation": "90 calendar days elapsed against a 30-day minimum.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+                "clause_id": "DC-4",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R7",
+            "result": "fail",
+            "explanation": "A verified disqualifier independently determines zero payable.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+                "clause_id": "DC-7",
+                "page": null
+              }
+            ]
+          }
+        ],
+        "fraud_signals": [],
+        "missing_information": []
+      }
+    },
+    {
+      "claim_id": "EVAL-08",
+      "scenario": "Out-of-term / expired policy version 2026.1",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 1.388,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-08",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Reject",
+        "expected_approved_amount": "0.00",
+        "amount_determinable": true,
+        "expected_any_clauses": [
+          "DC-1"
+        ],
+        "expected_review_required": false,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": [
+          "DC-1"
+        ],
+        "expected_rationale": "Service date 2027-01-05 falls outside the explicit DEMO-CARE 2026.1 effective term (2026-01-01 through 2026-12-31), disqualifying the claim."
+      },
+      "response": {
+        "claim_id": "EVAL-08",
+        "decision": "Reject",
+        "reasoning": "Membership or service dates fall outside eligibility terms. A verified disqualifier independently determines zero payable.",
+        "policy_citations": [
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+            "clause_id": "DC-1",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+            "clause_id": "DC-7",
+            "page": null
+          }
+        ],
+        "claimed_amount": "8000.00",
+        "currency": "INR",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=0.67 (w=0.30), consistency=1.00 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.80 (w=0.25); verified_citations=2, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=1, uncertain_facts=0/10, review_signals=0.",
+        "review_required": false,
+        "approved_amount": "0.00",
+        "confidence_score": 0.81,
+        "financial_breakdown": null,
+        "evidence": [],
+        "rule_results": [
+          {
+            "rule_id": "DC-R1",
+            "result": "fail",
+            "explanation": "Membership or service dates fall outside eligibility terms.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+                "clause_id": "DC-1",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R2",
+            "result": "pass",
+            "explanation": "Service category is covered.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+                "clause_id": "DC-2",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R3",
+            "result": "pass",
+            "explanation": "No elective cosmetic exclusion reported.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+                "clause_id": "DC-3",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R4",
+            "result": "pass",
+            "explanation": "369 calendar days elapsed against a 0-day minimum.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+                "clause_id": "DC-4",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R7",
+            "result": "fail",
+            "explanation": "A verified disqualifier independently determines zero payable.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+                "clause_id": "DC-7",
+                "page": null
+              }
+            ]
+          }
+        ],
+        "fraud_signals": [],
+        "missing_information": [
+          {
+            "field": "policy_version",
+            "reason": "Please provide policy wording and effective dates that cover the service period."
+          }
+        ]
+      }
+    },
+    {
+      "claim_id": "EVAL-09",
+      "scenario": "Inpatient waiting period not met (29 days elapsed)",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 1.138,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-09",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Reject",
+        "expected_approved_amount": "0.00",
+        "amount_determinable": true,
+        "expected_any_clauses": [
+          "DC-4"
+        ],
+        "expected_review_required": false,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": [
+          "DC-4"
+        ],
+        "expected_rationale": "Only 29 calendar days elapsed between 2026-01-01 enrollment and 2026-01-30 inpatient service against the 30-day minimum wait in DC-4."
+      },
+      "response": {
+        "claim_id": "EVAL-09",
+        "decision": "Reject",
+        "reasoning": "29 calendar days elapsed against a 30-day minimum. A verified disqualifier independently determines zero payable.",
+        "policy_citations": [
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+            "clause_id": "DC-4",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+            "clause_id": "DC-7",
+            "page": null
+          }
+        ],
+        "claimed_amount": "9500.00",
+        "currency": "INR",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=1.00 (w=0.30), consistency=1.00 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.80 (w=0.25); verified_citations=2, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=0, uncertain_facts=0/9, review_signals=0.",
+        "review_required": false,
+        "approved_amount": "0.00",
+        "confidence_score": 0.9,
+        "financial_breakdown": null,
+        "evidence": [],
+        "rule_results": [
+          {
+            "rule_id": "DC-R1",
+            "result": "pass",
+            "explanation": "Active membership and service dates meet the policy terms.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+                "clause_id": "DC-1",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R2",
+            "result": "pass",
+            "explanation": "Service category is covered.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+                "clause_id": "DC-2",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R3",
+            "result": "pass",
+            "explanation": "No elective cosmetic exclusion reported.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+                "clause_id": "DC-3",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R4",
+            "result": "fail",
+            "explanation": "29 calendar days elapsed against a 30-day minimum.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+                "clause_id": "DC-4",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R7",
+            "result": "fail",
+            "explanation": "A verified disqualifier independently determines zero payable.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+                "clause_id": "DC-7",
+                "page": null
+              }
+            ]
+          }
+        ],
+        "fraud_signals": [],
+        "missing_information": []
+      }
+    },
+    {
+      "claim_id": "EVAL-10",
+      "scenario": "Scanned PNG invoice image with missing prior annual payments",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 4.786,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-10",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Needs More Information",
+        "expected_approved_amount": null,
+        "amount_determinable": false,
+        "expected_any_clauses": [
+          "DC-6",
+          "DC-7"
+        ],
+        "expected_review_required": true,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": [
+          "DC-6",
+          "DC-7"
+        ],
+        "expected_rationale": "Prior annual payments are unknown and visually transcribed scanned bill amount requires confirmation; payable amount remains null."
+      },
+      "response": {
+        "claim_id": "EVAL-10",
+        "decision": "Needs More Information",
+        "reasoning": "Policy applicability or material claim facts require clarification. Payment deferred pending clarification. Final capped payment cannot be established. Please confirm the uncertain currency against the original record. Please confirm the uncertain billed amount against the original record. How much has this policy already paid for this member in the service year?",
+        "policy_citations": [
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay.",
+            "clause_id": "DC-5",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Cap the resulting payment at INR 30,000 per inpatient claim or INR 20,000 per emergency claim, then at the unused portion of the INR 100,000 member benefit for calendar year 2026. Subtract verified prior payments from the annual cap and floor the remainder at zero.",
+            "clause_id": "DC-6",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+            "clause_id": "DC-7",
+            "page": null
+          }
+        ],
+        "claimed_amount": null,
+        "currency": null,
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=0.23 (w=0.30), consistency=1.00 (w=0.25), source_certainty=0.75 (w=0.20), policy_support=0.60 (w=0.25); verified_citations=3, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=3, uncertain_facts=2/8, review_signals=0.",
+        "review_required": true,
+        "approved_amount": null,
+        "confidence_score": 0.4,
+        "financial_breakdown": null,
+        "evidence": [],
+        "rule_results": [
+          {
+            "rule_id": "DC-R1",
+            "result": "pass",
+            "explanation": "Active membership and service dates meet the policy terms.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+                "clause_id": "DC-1",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R2",
+            "result": "pass",
+            "explanation": "Service category is covered.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+                "clause_id": "DC-2",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R3",
+            "result": "pass",
+            "explanation": "No elective cosmetic exclusion reported.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+                "clause_id": "DC-3",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R4",
+            "result": "pass",
+            "explanation": "68 calendar days elapsed against a 0-day minimum.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+                "clause_id": "DC-4",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R5",
+            "result": "unknown",
+            "explanation": "Payment deferred pending clarification.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay.",
+                "clause_id": "DC-5",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R6",
+            "result": "unknown",
+            "explanation": "Final capped payment cannot be established.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Cap the resulting payment at INR 30,000 per inpatient claim or INR 20,000 per emergency claim, then at the unused portion of the INR 100,000 member benefit for calendar year 2026. Subtract verified prior payments from the annual cap and floor the remainder at zero.",
+                "clause_id": "DC-6",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R7",
+            "result": "unknown",
+            "explanation": "Policy applicability or material claim facts require clarification.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+                "clause_id": "DC-7",
+                "page": null
+              }
+            ]
+          }
+        ],
+        "fraud_signals": [],
+        "missing_information": [
+          {
+            "field": "currency",
+            "reason": "Please confirm the uncertain currency against the original record."
+          },
+          {
+            "field": "billed_amount",
+            "reason": "Please confirm the uncertain billed amount against the original record."
+          },
+          {
+            "field": "prior_annual_payments",
+            "reason": "How much has this policy already paid for this member in the service year?"
+          }
+        ]
+      }
+    },
+    {
+      "claim_id": "EVAL-11",
+      "scenario": "Conflicting invoice total (form vs attached TXT invoice)",
+      "policy_source_type": "synthetic_policy",
+      "submitted_policy_id": "DEMO-CARE",
+      "status_code": 200,
+      "duration_seconds": 7.275,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-11",
+        "policy_source_type": "synthetic_policy",
+        "expected_decision": "Needs More Information",
+        "expected_approved_amount": null,
+        "amount_determinable": false,
+        "expected_any_clauses": [
+          "DC-7"
+        ],
+        "expected_review_required": true,
+        "expected_fraud_signal_codes": [
+          "conflicting_billed_amount"
+        ],
+        "retrieval_relevant_clauses": [
+          "DC-7"
+        ],
+        "expected_rationale": "Form billed amount (INR 10,000.00) conflicts with attached invoice (INR 24,500.00), triggering conflicting_billed_amount review signal and clarification."
+      },
+      "response": {
+        "claim_id": "EVAL-11",
+        "decision": "Needs More Information",
+        "reasoning": "Policy applicability or material claim facts require clarification. Payment deferred pending clarification. Final capped payment cannot be established. The sources disagree about billed amount. Which value is correct?",
+        "policy_citations": [
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay.",
+            "clause_id": "DC-5",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "Cap the resulting payment at INR 30,000 per inpatient claim or INR 20,000 per emergency claim, then at the unused portion of the INR 100,000 member benefit for calendar year 2026. Subtract verified prior payments from the annual cap and floor the remainder at zero.",
+            "clause_id": "DC-6",
+            "page": null
+          },
+          {
+            "policy_id": "DEMO-CARE",
+            "policy_version": "2026.1",
+            "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+            "clause_id": "DC-7",
+            "page": null
+          }
+        ],
+        "claimed_amount": null,
+        "currency": "INR",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=0.38 (w=0.30), consistency=0.65 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.60 (w=0.25); verified_citations=3, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=1, uncertain_facts=0/13, review_signals=1.",
+        "review_required": true,
+        "approved_amount": null,
+        "confidence_score": 0.41,
+        "financial_breakdown": null,
+        "evidence": [],
+        "rule_results": [
+          {
+            "rule_id": "DC-R1",
+            "result": "pass",
+            "explanation": "Active membership and service dates meet the policy terms.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "This single-service benefit covers active enrolled members for services on 1 January through 31 December 2026 inclusive, on or after enrollment. Verified inactivity or dates outside these bounds disqualify the claim.",
+                "clause_id": "DC-1",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R2",
+            "result": "pass",
+            "explanation": "Service category is covered.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Emergency treatment and inpatient treatment are the covered categories. A confirmed service outside both categories is excluded. Ambiguous classification requires clarification.",
+                "clause_id": "DC-2",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R3",
+            "result": "pass",
+            "explanation": "No elective cosmetic exclusion reported.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Elective cosmetic treatment is excluded even when provided as an inpatient or emergency service.",
+                "clause_id": "DC-3",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R4",
+            "result": "pass",
+            "explanation": "73 calendar days elapsed against a 0-day minimum.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Inpatient treatment requires at least 30 elapsed calendar days since enrollment. Emergency treatment has no waiting period.",
+                "clause_id": "DC-4",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R5",
+            "result": "unknown",
+            "explanation": "Payment deferred pending clarification.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Amounts are in INR. Deduct INR 1,000 per inpatient claim, floor at zero, then deduct a 10% copay on the balance. Round the copay to paise using half-up. Emergency treatment has zero deductible and zero copay.",
+                "clause_id": "DC-5",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R6",
+            "result": "unknown",
+            "explanation": "Final capped payment cannot be established.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "Cap the resulting payment at INR 30,000 per inpatient claim or INR 20,000 per emergency claim, then at the unused portion of the INR 100,000 member benefit for calendar year 2026. Subtract verified prior payments from the annual cap and floor the remainder at zero.",
+                "clause_id": "DC-6",
+                "page": null
+              }
+            ]
+          },
+          {
+            "rule_id": "DC-R7",
+            "result": "unknown",
+            "explanation": "Policy applicability or material claim facts require clarification.",
+            "policy_citations": [
+              {
+                "policy_id": "DEMO-CARE",
+                "policy_version": "2026.1",
+                "excerpt": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero.",
+                "clause_id": "DC-7",
+                "page": null
+              }
+            ]
+          }
+        ],
+        "fraud_signals": [
+          {
+            "code": "conflicting_billed_amount",
+            "description": "Sources report different billed amount values.",
+            "evidence_ids": [
+              "evidence[7]",
+              "evidence[12]"
+            ]
+          }
+        ],
+        "missing_information": [
+          {
+            "field": "billed_amount",
+            "reason": "The sources disagree about billed amount. Which value is correct?"
+          }
+        ]
+      }
+    },
+    {
+      "claim_id": "EVAL-12",
+      "scenario": "Public Medicare statutory snapshot without verified applicability",
+      "policy_source_type": "public_policy",
+      "submitted_policy_id": "US-MEDICARE-1395Y",
+      "status_code": 200,
+      "duration_seconds": 2.598,
+      "error": null,
+      "expected": {
+        "claim_id": "EVAL-12",
+        "policy_source_type": "public_policy",
+        "expected_decision": "Needs More Information",
+        "expected_approved_amount": null,
+        "amount_determinable": false,
+        "expected_any_clauses": [],
+        "expected_review_required": true,
+        "expected_fraud_signal_codes": [],
+        "retrieval_relevant_clauses": null,
+        "expected_rationale": "Static public statutory excerpt 42 USC 1395y(a)(6) lacks applicability and benefit rules needed to determine payment."
+      },
+      "response": {
+        "claim_id": "EVAL-12",
+        "decision": "Needs More Information",
+        "reasoning": "Policy applicability or material claim facts require clarification. On what date did the service begin (YYYY-MM-DD)? Policy citations are unavailable because an applicable policy or version has not been verified.",
+        "policy_citations": [],
+        "claimed_amount": "150.00",
+        "currency": "USD",
+        "confidence_basis": "Heuristic confidence (not a calibrated probability): completeness=0.00 (w=0.30), consistency=1.00 (w=0.25), source_certainty=1.00 (w=0.20), policy_support=0.00 (w=0.25); verified_citations=0, retrieval_corroborated=false, explanation_source=model_selection, missing_fields=1, uncertain_facts=0/5, review_signals=0, citations_unavailable_for_unresolved_policy=true.",
+        "review_required": true,
+        "approved_amount": null,
+        "confidence_score": 0.29,
+        "financial_breakdown": null,
+        "evidence": [],
+        "rule_results": [],
+        "fraud_signals": [],
+        "missing_information": [
+          {
+            "field": "service_start",
+            "reason": "On what date did the service begin (YYYY-MM-DD)?"
+          }
+        ]
+      }
+    }
+  ]
+}

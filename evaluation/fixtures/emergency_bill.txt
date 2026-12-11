@@ -1,0 +1,5 @@
+Synthetic Emergency Department Bill
+Policy ID: DEMO-CARE
+Service Category: emergency
+Service Date: 2026-02-15
+Total Billed Amount: INR 18500.00

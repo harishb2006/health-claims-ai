@@ -1,0 +1,4 @@
+Synthetic Hospital Invoice
+Policy ID: DEMO-CARE
+Service Date: 2026-03-15
+Total Billed Amount: INR 24500.00
