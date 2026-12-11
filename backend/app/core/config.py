@@ -20,3 +20,11 @@ class Settings(BaseSettings):
     generation_model: str = Field(default="gemini-3.8-flash", min_length=1)
     embedding_model: str = Field(default="gemini-embedding-2", min_length=1)
     embedding_dimensions: int = Field(default=768, gt=0)
+    qdrant_url: str | None = None
+    qdrant_api_key: SecretStr | None = Field(default=None, repr=False, exclude=True)
+    qdrant_path: str | None = None
+    qdrant_collection: str = Field(default="claims_m03_v1", min_length=1)
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+    )
+    request_timeout_seconds: float = Field(default=180.0, gt=0)

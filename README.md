@@ -99,3 +99,16 @@ Call `verify_adjudication(intake, rules, draft, hits)` from `backend/app/service
 `backend/app/services/confidence.py` computes a documented 0–1 heuristic score (rounded to two decimal places, never a calibrated probability) from four weighted components: completeness (0.30), consistency (0.25), source certainty (0.20), and verified policy support (0.25), scaled down for unresolved `Needs More Information` decisions and verification downgrades.
 
 Run `backend/venv/bin/python -m unittest backend.tests.test_verifier -v` for offline verification and adversarial tests. Set `CLAIMS_LIVE_VERIFICATION=1` with `CLAIMS_CHAT_PROVIDER=ollama` to include the live four-outcome verification smoke test.
+
+## M09 FastAPI service and LangGraph pipeline
+
+`backend/app/pipeline/adjudication.py` compiles the M03–M08 LangGraph workflow (`extract_documents` → `extract_entities` → `retrieve_evidence` → `evaluate_deterministic_rules` → `adjudicate_explanation` → `verify_decision`). `backend/app/main.py` manages client lifecycles, restrictive CORS (`CLAIMS_CORS_ORIGINS`), timeouts (`CLAIMS_REQUEST_TIMEOUT_SECONDS`), validation error sanitization, and OpenAPI schemas.
+
+Endpoints exposed in `backend/app/api/`:
+- `GET /health` — liveness check (`{"status": "ok"}`).
+- `GET /api/v1/policies` — synthetic and public policy catalog with provenance, effective dates, clauses, and unsupported notes.
+- `GET /api/v1/demo/claims` — synthetic demonstration samples covering all four outcomes plus edge cases.
+- `POST /api/v1/documents/extract` — bounded multipart upload (`<= 5 MiB`, TXT, native/scanned PDF, JPEG/PNG) returning extracted pages and uncertainty flags in request memory.
+- `POST /api/v1/claims/adjudicate` — accepts `application/json` (`ClaimIntake`) or `multipart/form-data` (`claim` JSON + optional `files`) and returns schema-validated `AdjudicationResponse`.
+
+Start the API locally with `backend/venv/bin/python -m uvicorn backend.app.main:app --reload` and open `http://127.0.0.1:8000/docs` for Swagger UI. Run `backend/venv/bin/python -m unittest backend.tests.test_api -v` for offline API integration tests, or set `CLAIMS_LIVE_API=1` with local Ollama (`CLAIMS_CHAT_PROVIDER=ollama`) to run the live endpoint smoke test.
