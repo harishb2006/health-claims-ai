@@ -1,0 +1,115 @@
+import json
+import re
+from collections import defaultdict
+from datetime import date
+from pathlib import Path
+
+from ..schemas import ExtractedClaimEntities, MissingInformation
+from ..schemas.claim import FactEvidence, IntakeAssessment
+
+
+KB = Path(__file__).resolve().parents[2] / "knowledge_base"
+LIST_FIELDS = {"symptoms", "policy_terms"}
+QUESTIONS = {
+    "policy_id": "Which policy covers this claim?",
+    "service_start": "On what date did the service begin (YYYY-MM-DD)?",
+    "procedure": "Which treatment or service was billed?",
+    "billed_amount": "What is the total billed amount?",
+    "currency": "Which currency is the bill in?",
+}
+DEMO_QUESTIONS = {
+    "active_member": "Was the member actively enrolled on the service date?",
+    "enrolled_on": "On what date did enrollment begin?",
+    "elective_cosmetic": "Was the service an elective cosmetic treatment?",
+    "prior_annual_payments": "How much has this policy already paid for this member in the service year?",
+}
+
+
+def normalize(field, raw):
+    if field in LIST_FIELDS:
+        return raw
+    if field in {"enrolled_on", "service_start", "service_end"}:
+        # Ambiguous local dates must be confirmed rather than guessed.
+        return date.fromisoformat(raw)
+    if field in {"billed_amount", "prior_annual_payments"}:
+        if not re.fullmatch(r"(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d+)?", raw):
+            raise ValueError("Unrecognized monetary amount")
+        raw = raw.replace(",", "")
+    if field == "currency":
+        raw = {"₹": "INR", "€": "EUR"}.get(raw, raw.upper())
+    value = ExtractedClaimEntities.model_validate({field: raw})
+    return getattr(value, field)
+
+
+def select_policy(facts, questions):
+    if not facts.policy_id:
+        return None
+    manifest = json.loads((KB / "manifest.json").read_text())
+    candidates = [p for p in manifest["policies"] if p["policy_id"] == facts.policy_id]
+    dated = []
+    for entry in candidates:
+        if facts.policy_version and facts.policy_version != entry["policy_version"]:
+            continue
+        policy = json.loads((KB / entry["document"]).read_text())
+        if not facts.service_start or not policy.get("effective_from") or not policy.get("effective_through"):
+            continue
+        if (date.fromisoformat(policy["effective_from"]) <= facts.service_start
+                <= (facts.service_end or facts.service_start) <= date.fromisoformat(policy["effective_through"])):
+            dated.append(entry["policy_version"])
+    if not candidates:
+        questions["policy_id"] = "Please identify a supported policy or supply the applicable policy wording."
+    elif facts.service_start and len(dated) != 1:
+        questions["policy_version"] = "Please provide policy wording and effective dates that cover the service period."
+    return dated[0] if len(dated) == 1 else None
+
+
+def assess(claim_id: str, evidence: list[FactEvidence], issues: list[MissingInformation]) -> IntakeAssessment:
+    observations = defaultdict(list)
+    for fact in evidence:
+        observations[fact.field.value].append(fact)
+    questions = {}
+    resolved = {}
+    for field, items in observations.items():
+        values = {}
+        confirmed = set()
+        for item in items:
+            try:
+                value = normalize(field, item.value)
+            except ValueError:
+                questions[field] = f"Please confirm the exact {field.replace('_', ' ')} in a standard format."
+                break
+            key = value.casefold() if isinstance(value, str) and field not in {"policy_id", "policy_version", "member_id"} else value
+            values.setdefault(key, value)
+            if not item.uncertain:
+                confirmed.add(key)
+        if field in questions:
+            continue
+        label = field.replace("_", " ")
+        if field not in LIST_FIELDS and len(values) > 1:
+            questions[field] = f"The sources disagree about {label}. Which value is correct?"
+        elif confirmed != values.keys():
+            questions[field] = f"Please confirm the uncertain {label} against the original record."
+        else:
+            resolved[field] = list(values.values()) if field in LIST_FIELDS else next(iter(values.values()))
+
+    if resolved.get("service_end") and resolved.get("service_start") and resolved["service_end"] < resolved["service_start"]:
+        del resolved["service_start"], resolved["service_end"]
+        questions["service_end"] = "Please confirm both dates; the stated service end precedes its start."
+    facts = ExtractedClaimEntities.model_validate(resolved)
+    required = dict(QUESTIONS)
+    version = select_policy(facts, questions)
+    if any(field in questions for field in ("policy_version", "service_start", "service_end")):
+        version = None
+    if facts.policy_id == "DEMO-CARE" and version:
+        required.update(DEMO_QUESTIONS)
+        if facts.currency and facts.currency != "INR":
+            questions["currency"] = "Please supply the billed amount in the policy currency (INR)."
+    if facts.billed_amount == 0:
+        questions["billed_amount"] = "Please confirm the positive amount being claimed."
+    for field, question in required.items():
+        if getattr(facts, field) is None:
+            questions.setdefault(field, question)
+    return IntakeAssessment(claim_id=claim_id, entities=facts, applicable_policy_version=version,
+                            evidence=evidence, clarifications=issues + [
+                                MissingInformation(field=field, reason=reason) for field, reason in questions.items()
+                            ])

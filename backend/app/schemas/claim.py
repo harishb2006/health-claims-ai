@@ -1,0 +1,39 @@
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import Field
+
+from . import ExtractedClaimEntities, MissingInformation, Schema, Text
+
+
+# Keep the structured-output allowlist aligned with the intake contract.
+FactField = StrEnum("FactField", {name: name for name in ExtractedClaimEntities.model_fields})
+
+
+class QuotedFact(Schema):
+    field: FactField
+    value: Text = Field(description="Exact value copied from the source. One item per list entry.")
+    excerpt: Text = Field(description="Exact surrounding text supporting the field and value.")
+    uncertain: bool
+
+
+class ModelExtraction(Schema):
+    facts: list[QuotedFact]
+
+
+class FactEvidence(Schema):
+    field: FactField
+    value: Text
+    source: Literal["form", "narrative", "document"]
+    document_id: Text | None = None
+    page: int | None = Field(default=None, ge=1)
+    excerpt: Text | None = None
+    uncertain: bool
+
+
+class IntakeAssessment(Schema):
+    claim_id: Text
+    entities: ExtractedClaimEntities
+    applicable_policy_version: Text | None
+    evidence: list[FactEvidence]
+    clarifications: list[MissingInformation]

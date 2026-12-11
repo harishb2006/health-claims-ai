@@ -8,7 +8,7 @@ from typing import BinaryIO, Callable
 
 import pypdfium2 as pdfium
 from PIL import Image, UnidentifiedImageError
-from langchain_google_genai import ChatGoogleGenerativeAI
+from .chat_model import chat_model
 
 from ..core.config import Settings
 
@@ -29,12 +29,8 @@ class PageText:
     uncertain: bool
 
 
-def gemini_transcriber(settings: Settings):
-    if not settings.provider_api_key:
-        raise ValueError("A server-side Gemini key is required for visual extraction")
-    model = ChatGoogleGenerativeAI(model=settings.generation_model,
-                                   api_key=settings.provider_api_key.get_secret_value(),
-                                   timeout=30, max_retries=1, max_output_tokens=4096)
+def model_transcriber(settings: Settings):
+    model = chat_model(settings)
 
     def transcribe(data: bytes, mime: str) -> str:
         encoded = base64.b64encode(data).decode("ascii")

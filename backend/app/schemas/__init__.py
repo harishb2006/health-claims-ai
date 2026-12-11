@@ -24,6 +24,11 @@ class SupportingDocument(Schema):
 
 
 class ExtractedClaimEntities(Schema):
+    policy_version: Text | None = None
+    active_member: bool | None = None
+    enrolled_on: date | None = None
+    elective_cosmetic: bool | None = None
+    prior_annual_payments: Money | None = None
     claim_type: Text | None = None
     symptoms: list[Text] | None = None
     policy_terms: list[Text] | None = None
