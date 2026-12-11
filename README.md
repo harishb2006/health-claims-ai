@@ -41,7 +41,7 @@ claims-ai/
 └── .gitignore
 ```
 
-LangChain integrates Gemini for visual transcription. LangGraph will coordinate the adjudication pipeline when its stages exist. Python owns policy calculations.
+LangChain uses local Ollama `gemma4:e2b` for text extraction and visual transcription by default. LangGraph will coordinate the adjudication pipeline when its stages exist. Python owns policy calculations.
 
 ## Run locally
 
@@ -58,4 +58,20 @@ python -m backend.scripts.index_policies
 
 The indexing command sends manifest-listed clause and example text to Gemini. It writes named dense and BM25 sparse vectors into local Qdrant storage at `backend/.qdrant`. Repeat the command for the same corpus to upsert stable IDs. For a changed corpus or embedding model, build a fresh collection with `--collection claims_m03_v2` and use it after a successful run. The previous collection stays available. BM25 uses corpus document frequencies, mean document length, k1=1.2 and b=0.75. Query terms must use the same tokenizer and term indices with unit weights.
 
-Claim extraction accepts a bounded stream (5 MiB), declared MIME type and filename. It reads native PDF text first and optionally calls Gemini for textless pages and JPEG/PNG images. Visual results carry an uncertainty flag. Page numbers start at 1. Extracted claim pages stay in request memory. The indexer reads only knowledge-base files.
+Claim extraction accepts a bounded stream (5 MiB), declared MIME type and filename. It reads native PDF text first and optionally calls the configured chat model for textless pages and JPEG/PNG images. Visual results carry an uncertainty flag. Page numbers start at 1. Extracted claim pages stay in request memory. The indexer reads only knowledge-base files.
+
+## M04 hybrid retrieval
+
+Call `retrieve` in `backend/app/services/retrieval_service.py` with the indexed Qdrant client, collection, GeminiEmbeddings.embed, ClaimIntake, selected policy ID and version. The service searches binding clauses by default. Pass `history=True` in a separate call for advisory examples. The caller selects the applicable policy version.
+
+Both branches filter on policy ID, version, source type and binding status before ranking. Each searches up to four times the requested limit. Cosine scores below 0.45 and BM25 scores below 0.5 are filtered as a preliminary heuristic. Reciprocal rank fusion sums 1/(60 + one-based rank) across retained lists. Results preserve the source excerpt, locator, provenance and per-branch scores. Empty results mean no candidate cleared the search criteria. Mandatory rule checks still run independently in the later adjudication pipeline.
+
+Run `backend/venv/bin/python -m unittest backend.tests.test_retrieval -v` for offline verification. To exercise Gemini against the existing M03 local index, configure the same model and key used for indexing and set `CLAIMS_LIVE_RETRIEVAL=1` when running that command. This makes a provider request.
+
+## M05 claim intake
+
+Use `extract_claim(claim, pages)` from `backend.app.services.entity_extractor`. Pass a validated `ClaimIntake` and, for attachments, a mapping from each declared document ID to the pages returned by the M03 document processor. A structured-only submission runs locally. Text extraction invokes the configured chat model per source. With Ollama running on `127.0.0.1:11434`, confirm `gemma4:e2b` appears in `ollama list`. Local generation requires no API key. To select Gemini explicitly, set `CLAIMS_CHAT_PROVIDER=gemini` and configure its key. Dense retrieval and indexing continue to use the separately configured Gemini embedding model.
+
+The assessment returns typed entities, field-level source observations, a date-matched policy version when determinable, and clarification questions. For example, when the form and invoice give different totals, the assessment preserves both observations and leaves the billed amount null. Confirmed zero prior payments and unknown prior payments remain distinct. Scanned values retain uncertainty until corroborated. The Medicare snapshot requires separate applicability evidence.
+
+Run `backend/venv/bin/python -m unittest backend.tests.test_extraction -v` from the repository root. Set `CLAIMS_LIVE_EXTRACTION=1` to include the live synthetic text and image smoke tests against the selected chat provider.
