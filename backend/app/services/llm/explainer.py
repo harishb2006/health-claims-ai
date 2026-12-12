@@ -8,13 +8,13 @@ from collections.abc import Callable, Collection, Sequence
 from langchain_core.exceptions import OutputParserException
 from pydantic import ValidationError
 
-from ..core.config import Settings
-from ..schemas import Decision, PolicyCitation
-from ..schemas.claim import IntakeAssessment
-from ..schemas.decision import AdjudicationDraft, ExplanationSelection
-from ..schemas.evidence import RankedEvidence
-from ..schemas.rules import RuleAssessment
-from .chat_model import chat_model
+from ...core.config import Settings
+from ...schemas import Decision, PolicyCitation
+from ...schemas.claim import IntakeAssessment
+from ...schemas.decision import AdjudicationDraft, ExplanationSelection
+from ...schemas.evidence import RankedEvidence
+from ...schemas.rules import RuleAssessment
+from .model import chat_model
 
 
 class AdjudicationError(RuntimeError):

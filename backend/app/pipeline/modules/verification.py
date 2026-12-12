@@ -2,7 +2,7 @@
 
 If anything fails the check, the claim is downgraded to Needs More Information for review.
 """
-from ...services.verifier import verify_adjudication
+from ...services.rules.verifier import verify_adjudication
 from .base import result
 
 KEY = "verification"

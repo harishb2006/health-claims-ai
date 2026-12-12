@@ -6,8 +6,8 @@ from unittest.mock import Mock
 from PIL import Image, ImageDraw, ImageFont
 
 from backend.app.schemas import ClaimIntake, ExtractedClaimEntities
-from backend.app.services.document_processor import PageText, extract_document
-from backend.app.services.entity_extractor import ExtractionError, extract_claim
+from backend.app.services.documents.reader import PageText, extract_document
+from backend.app.services.llm.extractor import ExtractionError, extract_claim
 
 
 FORM = dict(policy_id="DEMO-CARE", service_start="2026-03-01", procedure="inpatient",
@@ -186,7 +186,7 @@ class LiveExtractionTest(unittest.TestCase):
 
     def test_synthetic_invoice_image(self):
         from backend.app.core.config import Settings
-        from backend.app.services.document_processor import model_transcriber
+        from backend.app.services.documents.reader import model_transcriber
 
         image = Image.new("RGB", (800, 180), "white")
         ImageDraw.Draw(image).text((20, 45), "Invoice total: INR 1200", fill="black",

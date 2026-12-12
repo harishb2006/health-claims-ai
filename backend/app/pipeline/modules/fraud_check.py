@@ -6,7 +6,7 @@ from collections import Counter
 from decimal import Decimal
 
 from ...schemas import FraudSignal
-from ...services.rule_engine import preauth_review_ratio
+from ...services.rules.engine import preauth_review_ratio
 from .base import result
 
 KEY = "fraud_check"

@@ -8,9 +8,9 @@ from collections.abc import Callable
 
 from qdrant_client import QdrantClient, models
 
-from ..schemas import ClaimIntake, PolicyCitation
-from ..schemas.evidence import RankedEvidence
-from .policy_indexer import term_counts, term_index
+from ...schemas import ClaimIntake, PolicyCitation
+from ...schemas.evidence import RankedEvidence
+from .indexer import term_counts, term_index
 
 
 class RetrievalError(RuntimeError):

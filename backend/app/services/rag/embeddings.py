@@ -5,7 +5,7 @@ The model name and vector size come from Settings.
 from google import genai
 from google.genai import types
 
-from ..core.config import Settings
+from ...core.config import Settings
 
 
 class GeminiEmbeddings:

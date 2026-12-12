@@ -8,8 +8,8 @@ from unittest.mock import Mock
 from PIL import Image, ImageDraw
 from qdrant_client import QdrantClient
 
-from backend.app.services.document_processor import MAX_BYTES, MAX_PAGES, extract_document
-from backend.app.services.policy_indexer import bm25_vectors, index_policies, term_index
+from backend.app.services.documents.reader import MAX_BYTES, MAX_PAGES, extract_document
+from backend.app.services.rag.indexer import bm25_vectors, index_policies, term_index
 
 ROOT = Path(__file__).resolve().parents[1] / "knowledge_base"
 

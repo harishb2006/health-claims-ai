@@ -6,8 +6,8 @@ from unittest.mock import Mock
 from qdrant_client import QdrantClient, models
 
 from backend.app.schemas import ClaimIntake, ExtractedClaimEntities
-from backend.app.services.policy_indexer import index_policies
-from backend.app.services.retrieval_service import build_query, retrieve, RetrievalError
+from backend.app.services.rag.indexer import index_policies
+from backend.app.services.rag.retriever import build_query, retrieve, RetrievalError
 
 KB = Path(__file__).resolve().parents[1] / "knowledge_base"
 # Each synthetic query has one expected source clause, fixed before execution.
@@ -90,7 +90,7 @@ class RetrievalTests(unittest.TestCase):
 class LiveRetrievalTest(unittest.TestCase):
     def test_indexed_policy_query(self):
         from backend.app.core.config import Settings
-        from backend.app.services.embedding_service import GeminiEmbeddings
+        from backend.app.services.rag.embeddings import GeminiEmbeddings
 
         index_path = KB.parent / ".qdrant"
         self.assertTrue(index_path.is_dir(), "Run the M03 index command first")

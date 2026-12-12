@@ -9,8 +9,8 @@ from pathlib import Path
 from backend.app.pipeline.adjudication import PipelineDeps, UploadedDocument, run_adjudication_pipeline
 from backend.app.schemas import ClaimIntake, Decision
 from backend.app.schemas.rules import PaymentBreakdown
-from backend.app.services.claim_validator import KB, executable_rules
-from backend.app.services.verifier import money_issues
+from backend.app.services.rules.facts import KB, executable_rules
+from backend.app.services.rules.verifier import money_issues
 from evaluation import make_claims
 
 EVALUATION = Path(make_claims.__file__).resolve().parent

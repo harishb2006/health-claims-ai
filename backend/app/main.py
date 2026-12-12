@@ -24,9 +24,9 @@ from .api.samples import router as samples_router
 from .core.config import Settings
 from .pipeline.adjudication import PipelineDeps, default_transcriber, make_retriever
 from .schemas import AdjudicationResponse, ClaimIntake, ExtractedClaimEntities, PolicyClause
-from .services.claim_validator import KB
-from .services.embedding_service import GeminiEmbeddings
-from .services.retrieval_service import RetrievalError
+from .services.rules.facts import KB
+from .services.rag.embeddings import GeminiEmbeddings
+from .services.rag.retriever import RetrievalError
 
 logger = logging.getLogger(__name__)
 

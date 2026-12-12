@@ -13,9 +13,9 @@ from backend.app.core.config import Settings
 from backend.app.main import create_app
 from backend.app.pipeline.adjudication import PipelineDeps
 from backend.app.schemas import ClaimIntake, Decision
-from backend.app.services.claim_validator import KB
-from backend.app.services.entity_extractor import extract_claim
-from backend.app.services.rule_engine import evaluate_rules
+from backend.app.services.rules.facts import KB
+from backend.app.services.llm.extractor import extract_claim
+from backend.app.services.rules.engine import evaluate_rules
 from backend.tests.test_adjudicator import cases, selection
 
 

@@ -18,8 +18,8 @@ from fastapi.testclient import TestClient
 from backend.app.core.config import Settings
 from backend.app.main import create_app
 from backend.app.schemas import Decision, PolicyCitation
-from backend.app.services.claim_validator import KB
-from backend.app.services.verifier import _load_kb_sources, _verify_citation
+from backend.app.services.rules.facts import KB
+from backend.app.services.rules.verifier import _load_kb_sources, _verify_citation
 
 EVAL_DIR = Path(__file__).resolve().parent
 PAUSE_SECONDS = 20  # the Gemini free tier allows 15 requests a minute

@@ -3,8 +3,8 @@
 Also reads the final bill's line items for the financial step.
 """
 from ...schemas import DocumentType
-from ...services.bill_parser import parse_line_items
-from ...services.entity_extractor import extract_claim
+from ...services.documents.bill_parser import parse_line_items
+from ...services.llm.extractor import extract_claim
 from .base import document_label, result
 
 KEY = "extraction"

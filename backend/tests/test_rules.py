@@ -6,10 +6,10 @@ from decimal import Decimal
 from pathlib import Path
 
 from backend.app.schemas import ClaimIntake, Decision
-from backend.app.services.claim_validator import KB
-from backend.app.services.document_processor import PageText
-from backend.app.services.entity_extractor import extract_claim
-from backend.app.services.rule_engine import PolicyDataError, evaluate_rules
+from backend.app.services.rules.facts import KB
+from backend.app.services.documents.reader import PageText
+from backend.app.services.llm.extractor import extract_claim
+from backend.app.services.rules.engine import PolicyDataError, evaluate_rules
 
 CORE_EXAMPLES = {"HIST-01", "HIST-02", "HIST-03", "HIST-04"}  # rule-engine fixtures; later examples are advisory narratives
 

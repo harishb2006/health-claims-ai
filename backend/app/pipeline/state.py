@@ -12,8 +12,8 @@ from ..schemas.claim import IntakeAssessment
 from ..schemas.decision import AdjudicationDraft, VerificationResult
 from ..schemas.evidence import RankedEvidence
 from ..schemas.rules import RuleAssessment
-from ..services.claim_validator import KB
-from ..services.document_processor import PageText
+from ..services.rules.facts import KB
+from ..services.documents.reader import PageText
 
 
 @dataclass(frozen=True)

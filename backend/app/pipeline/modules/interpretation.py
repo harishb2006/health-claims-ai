@@ -2,8 +2,8 @@
 
 It cannot change the decision or the amounts; invalid output falls back to the rule text.
 """
-from ...services.adjudicator import adjudicate
-from ...services.rule_engine import FINANCIAL_KINDS, rule_ids_of_kind
+from ...services.llm.explainer import adjudicate
+from ...services.rules.engine import FINANCIAL_KINDS, rule_ids_of_kind
 from .base import result
 
 KEY = "interpretation"

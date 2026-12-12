@@ -14,10 +14,10 @@ from backend.app.main import create_app
 from backend.app.pipeline.adjudication import PipelineDeps, make_retriever
 from backend.app.schemas import AdjudicationResponse, ClaimIntake, Decision
 from backend.app.schemas.api import PolicyCatalogResponse
-from backend.app.services.claim_validator import KB
-from backend.app.services.document_processor import MAX_BYTES
-from backend.app.services.policy_indexer import index_policies
-from backend.app.services.retrieval_service import RetrievalError
+from backend.app.services.rules.facts import KB
+from backend.app.services.documents.reader import MAX_BYTES
+from backend.app.services.rag.indexer import index_policies
+from backend.app.services.rag.retriever import RetrievalError
 from backend.tests.test_adjudicator import cases, selection
 from backend.tests.test_retrieval import embed
 

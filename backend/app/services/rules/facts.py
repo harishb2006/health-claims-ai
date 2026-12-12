@@ -8,11 +8,11 @@ from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
 
-from ..schemas import ExtractedClaimEntities, MissingInformation
-from ..schemas.claim import FactEvidence, IntakeAssessment
+from ...schemas import ExtractedClaimEntities, MissingInformation
+from ...schemas.claim import FactEvidence, IntakeAssessment
 
 
-KB = Path(__file__).resolve().parents[2] / "knowledge_base"
+KB = Path(__file__).resolve().parents[3] / "knowledge_base"
 LIST_FIELDS = {"symptoms", "policy_terms"}
 MONEY_FIELDS = {"billed_amount", "prior_annual_payments", "preauth_amount"}
 DATE_FIELDS = {"enrolled_on", "service_start", "service_end"}

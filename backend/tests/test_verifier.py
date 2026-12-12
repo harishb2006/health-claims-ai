@@ -16,14 +16,14 @@ from backend.app.schemas import (
     PolicyCitation,
 )
 from backend.app.schemas.evidence import RankedEvidence
-from backend.app.services.adjudicator import adjudicate
-from backend.app.services.claim_validator import KB
-from backend.app.services.document_processor import PageText
-from backend.app.services.entity_extractor import extract_claim
-from backend.app.services.policy_indexer import index_policies
-from backend.app.services.retrieval_service import retrieve
-from backend.app.services.rule_engine import PolicyDataError, evaluate_rules
-from backend.app.services.verifier import VerificationError, verify_adjudication
+from backend.app.services.llm.explainer import adjudicate
+from backend.app.services.rules.facts import KB
+from backend.app.services.documents.reader import PageText
+from backend.app.services.llm.extractor import extract_claim
+from backend.app.services.rag.indexer import index_policies
+from backend.app.services.rag.retriever import retrieve
+from backend.app.services.rules.engine import PolicyDataError, evaluate_rules
+from backend.app.services.rules.verifier import VerificationError, verify_adjudication
 from backend.tests.test_adjudicator import cases, retrieved_clause, selection
 from backend.tests.test_retrieval import embed
 

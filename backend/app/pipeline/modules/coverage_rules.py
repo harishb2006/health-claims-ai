@@ -2,7 +2,7 @@
 
 Deterministic Python over the knowledge-base rules; no model is involved.
 """
-from ...services.rule_engine import FINANCIAL_KINDS, evaluate_rules, rule_ids_of_kind
+from ...services.rules.engine import FINANCIAL_KINDS, evaluate_rules, rule_ids_of_kind
 from .base import result
 
 KEY = "coverage_rules"

@@ -7,10 +7,10 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
-from ..schemas import Decision, FraudSignal, MissingInformation, PolicyCitation, RuleEvaluationResult
-from ..schemas.claim import IntakeAssessment
-from ..schemas.rules import PaymentBreakdown, RuleAssessment
-from .claim_validator import KB, comparison_key, executable_rules, merge_values, normalize
+from ...schemas import Decision, FraudSignal, MissingInformation, PolicyCitation, RuleEvaluationResult
+from ...schemas.claim import IntakeAssessment
+from ...schemas.rules import PaymentBreakdown, RuleAssessment
+from .facts import KB, comparison_key, executable_rules, merge_values, normalize
 
 
 FINANCIAL_KINDS = {"non_medical", "member_share", "limits", "decision"}

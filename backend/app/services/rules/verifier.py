@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
 
-from ..schemas import (
+from ...schemas import (
     AdjudicationResponse,
     Decision,
     FinancialBreakdown,
@@ -15,13 +15,13 @@ from ..schemas import (
     PolicyCitation,
     RetrievedEvidence,
 )
-from ..schemas.claim import IntakeAssessment
-from ..schemas.decision import AdjudicationDraft, VerificationResult
-from ..schemas.evidence import RankedEvidence
-from ..schemas.rules import RuleAssessment
-from .claim_validator import KB, executable_rules
+from ...schemas.claim import IntakeAssessment
+from ...schemas.decision import AdjudicationDraft, VerificationResult
+from ...schemas.evidence import RankedEvidence
+from ...schemas.rules import RuleAssessment
+from .facts import KB, executable_rules
 from .confidence import score_confidence
-from .rule_engine import PolicyDataError
+from .engine import PolicyDataError
 
 
 class VerificationError(RuntimeError):

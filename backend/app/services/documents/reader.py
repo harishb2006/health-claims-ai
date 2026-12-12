@@ -11,9 +11,9 @@ from typing import BinaryIO, Callable
 
 import pypdfium2 as pdfium
 from PIL import Image, UnidentifiedImageError
-from .chat_model import chat_model
+from ..llm.model import chat_model
 
-from ..core.config import Settings
+from ...core.config import Settings
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_PAGES = 12  # per document

@@ -4,7 +4,7 @@ Native text is read directly; scans and images go to the vision model and are ma
 """
 import io
 
-from ...services.document_processor import extract_document
+from ...services.documents.reader import extract_document
 from .base import document_label, result
 
 KEY = "digitisation"

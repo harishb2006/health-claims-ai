@@ -6,8 +6,8 @@ import re
 from collections.abc import Sequence
 from decimal import Decimal
 
-from ..schemas import BillLineItem
-from .document_processor import PageText
+from ...schemas import BillLineItem
+from .reader import PageText
 
 # "Room charges ........ 12,000.00" or "2. Registration fee: INR 500"
 # An amount must have two decimals or a currency in front, so dates and IDs never match.
