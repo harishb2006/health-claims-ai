@@ -1,4 +1,7 @@
-"""Documented heuristic confidence scoring (not a calibrated probability)."""
+"""Heuristic confidence score from evidence completeness, consistency and verified support.
+
+It is not a calibrated probability and never decides eligibility.
+"""
 from collections.abc import Sequence
 from typing import Literal
 

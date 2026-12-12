@@ -1,4 +1,7 @@
-"""Read the line items of a final itemised bill. Plain regex, no model, so it is predictable."""
+"""Read the line items of a final itemised bill.
+
+Plain regex, no model, so it is predictable; totals and tax lines are skipped.
+"""
 import re
 from collections.abc import Sequence
 from decimal import Decimal

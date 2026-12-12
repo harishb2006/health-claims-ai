@@ -1,4 +1,7 @@
-"""Deterministic constraints passed to the explanation and verification stages."""
+"""Results of the deterministic rule engine, passed to the explanation and verification steps.
+
+Each rule result carries the policy clause it was checked against.
+"""
 from pydantic import Field
 
 from . import (

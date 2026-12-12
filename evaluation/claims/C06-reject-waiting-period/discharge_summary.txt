@@ -1,5 +1,8 @@
-DOCTOR NOTES
+DISCHARGE SUMMARY
 Patient name: Sanjay Kumar
+Hospital: Green Valley Hospital
+Admission date: 2026-03-01
+Discharge date: 2026-03-03
 Diagnosis: Gallstones
 Procedure: Cholecystectomy
 Patient examined and treated. Recovery uneventful.

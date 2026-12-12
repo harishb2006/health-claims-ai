@@ -1,6 +1,8 @@
 {
   "policy_id": "DEMO-CARE",
   "policy_version": "2026.1",
+  "executable": true,
+  "review": {"bill_over_preauth_ratio": "1.10"},
   "rules": [
     {
       "rule_id": "DC-R1",

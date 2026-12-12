@@ -18,7 +18,7 @@ def main():
     settings = Settings()
     embeddings = GeminiEmbeddings(settings)
     try:
-        client = QdrantClient(path=str(BACKEND / ".qdrant"))
+        client = QdrantClient(path=settings.qdrant_path or str(BACKEND / ".qdrant"))
         try:
             count = index_policies(client, args.collection, BACKEND / "knowledge_base",
                                    embeddings.embed, embeddings.dimensions)

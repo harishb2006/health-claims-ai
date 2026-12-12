@@ -1,3 +1,7 @@
+"""Core request/response contract: claim intake, the four decisions and the decision response.
+
+Money is Decimal; unknown values stay None instead of being guessed.
+"""
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -19,7 +23,7 @@ class Schema(BaseModel):
 class DocumentType(StrEnum):
     PREAUTH = "preauth"
     FINAL_BILL = "final_bill"
-    DOCTOR_NOTES = "doctor_notes"
+    DISCHARGE_SUMMARY = "discharge_summary"
     OTHER = "other"
 
 
@@ -64,7 +68,7 @@ class ClaimIntake(Schema):
     narrative: Text | None = None
     entities: ExtractedClaimEntities | None = None
     documents: list[SupportingDocument] | None = None
-    # True for the document workflow: pre-auth, final bill and doctor notes are mandatory.
+    # True for the document workflow: final bill, discharge summary and pre-auth are mandatory.
     require_documents: bool = False
 
 

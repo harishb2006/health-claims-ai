@@ -1,5 +1,8 @@
-DOCTOR NOTES
+DISCHARGE SUMMARY
 Patient name: Vikram Shah
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-12
 Diagnosis: Acute appendicitis
 Procedure: Appendectomy
 Patient examined and treated. Recovery uneventful.

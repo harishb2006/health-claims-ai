@@ -1,4 +1,7 @@
-"""M07 explanation and M08 verification contracts; deterministic rules own all financial fields."""
+"""Contracts for the model's explanation (M8) and the verifier's result (M9).
+
+The deterministic rules own every financial field; the model can only explain them.
+"""
 from typing import Literal
 
 from pydantic import Field

@@ -1,3 +1,4 @@
+// Claims list: every saved claim with its decision; click a row to open it.
 import { useEffect, useState } from 'react';
 import { DecisionBadge } from '../components/DecisionBadge.tsx';
 import { deleteClaim, listClaims, type ClaimSummary } from '../services/api.ts';

@@ -1,5 +1,8 @@
-DOCTOR NOTES
+DISCHARGE SUMMARY
 Patient name: Rahul Nair
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-12
 Diagnosis: Kidney stone
 Procedure: Ureteroscopy
 Patient examined and treated. Recovery uneventful.

@@ -1,10 +1,13 @@
-"""M1: are the mandatory documents attached?"""
+"""M1: are the mandatory documents attached?
+
+Required: final itemised bill, discharge summary and pre-authorisation (when the form asks for them).
+"""
 from ...schemas import DocumentType, MissingInformation
 from .base import DOCUMENT_LABELS, result
 
 KEY = "intake_check"
 LABEL = "Intake Check"
-REQUIRED = (DocumentType.PREAUTH, DocumentType.FINAL_BILL, DocumentType.DOCTOR_NOTES)
+REQUIRED = (DocumentType.FINAL_BILL, DocumentType.DISCHARGE_SUMMARY, DocumentType.PREAUTH)
 
 
 def run(state, deps):

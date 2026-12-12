@@ -1,3 +1,7 @@
+"""Reconcile facts from the form, narrative and documents into one set of claim facts.
+
+Values that disagree or cannot be parsed become questions, never silent guesses.
+"""
 import json
 import re
 from collections import defaultdict
@@ -22,7 +26,8 @@ QUESTIONS = {
     "billed_amount": "What is the total billed amount?",
     "currency": "Which currency is the bill in?",
 }
-DEMO_QUESTIONS = {
+# Facts needed before any executable (machine-rule) policy can decide a claim.
+RULE_QUESTIONS = {
     "active_member": "Was the member actively enrolled on the service date?",
     "enrolled_on": "On what date did enrollment begin?",
     "elective_cosmetic": "Was the service an elective cosmetic treatment?",
@@ -61,6 +66,16 @@ def merge_values(field, values: dict) -> dict:
         return values
     return {key: value for key, value in values.items()
             if not any(key != other and key in other for other in values)}
+
+
+def executable_rules(policy_id, version, root: Path = KB) -> dict | None:
+    """The machine rules of a policy version marked "executable" in the knowledge base, else None."""
+    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+    for entry in manifest["policies"]:
+        if (entry["policy_id"], entry["policy_version"]) == (policy_id, version):
+            rules = json.loads((root / entry["rules"]).read_text(encoding="utf-8"))
+            return rules if rules.get("executable") is True else None
+    return None
 
 
 def select_policy(facts, questions):
@@ -125,10 +140,13 @@ def assess(claim_id: str, evidence: list[FactEvidence], issues: list[MissingInfo
     version = select_policy(facts, questions)
     if any(field in questions for field in ("policy_version", "service_start", "service_end")):
         version = None
-    if facts.policy_id == "DEMO-CARE" and version:
-        required.update(DEMO_QUESTIONS)
-        if facts.currency and facts.currency != "INR":
-            questions["currency"] = "Please supply the billed amount in the policy currency (INR)."
+    machine_rules = executable_rules(facts.policy_id, version) if version else None
+    if machine_rules:
+        required.update(RULE_QUESTIONS)
+        currency = next((rule["parameters"]["currency"] for rule in machine_rules["rules"]
+                         if rule["kind"] == "member_share"), None)
+        if facts.currency and currency and facts.currency != currency:
+            questions["currency"] = f"Please supply the billed amount in the policy currency ({currency})."
     if facts.billed_amount == 0:
         questions["billed_amount"] = "Please confirm the positive amount being claimed."
     for field, question in required.items():

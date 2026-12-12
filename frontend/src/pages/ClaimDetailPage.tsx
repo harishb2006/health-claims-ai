@@ -1,3 +1,4 @@
+// Claim result: decision, amount breakdown, citations, and one row/tab per pipeline module (polls while running).
 import { useEffect, useState } from 'react';
 import { CitationList } from '../components/CitationList.tsx';
 import { DecisionBadge } from '../components/DecisionBadge.tsx';

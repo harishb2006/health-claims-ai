@@ -1,4 +1,4 @@
-"""The form + pre-auth + final bill + doctor notes workflow, with the language model faked."""
+"""The form + pre-auth + final bill + discharge summary workflow, with the language model faked."""
 import io
 import unittest
 from decimal import Decimal
@@ -27,7 +27,7 @@ Registration charges     500.00
 Currency: INR
 Grand total: 10000.00
 """
-NOTES = """DOCTOR NOTES
+NOTES = """DISCHARGE SUMMARY
 Patient name: Asha Rao
 Diagnosis: {diagnosis}
 Procedure: Appendectomy
@@ -56,7 +56,7 @@ def run(documents, *, extract=lambda text: {"facts": []}, transcribe=None, bill_
 
 def bundle(preauth="10000", diagnosis="Appendicitis"):
     return {"preauth": PREAUTH.format(preauth=preauth), "final_bill": BILL,
-            "doctor_notes": NOTES.format(diagnosis=diagnosis)}
+            "discharge_summary": NOTES.format(diagnosis=diagnosis)}
 
 
 def modules(response):
@@ -76,18 +76,18 @@ class DocumentWorkflowTests(unittest.TestCase):
             "fraud_check", "interpretation", "verification"])
         self.assertEqual(modules(response)["fraud_check"].status, "passed")
 
-    def test_missing_doctor_notes_needs_more_information(self):
+    def test_missing_discharge_summary_needs_more_information(self):
         documents = bundle()
-        del documents["doctor_notes"]
+        del documents["discharge_summary"]
         response = run(documents)
         self.assertEqual(response.decision, Decision.NEEDS_MORE_INFORMATION)
         self.assertIsNone(response.approved_amount)
-        self.assertIn("doctor_notes_document", [item.field for item in response.missing_information])
+        self.assertIn("discharge_summary_document", [item.field for item in response.missing_information])
         self.assertEqual(modules(response)["intake_check"].status, "failed")
 
     def test_disqualifier_rejects_even_with_a_missing_document(self):
         documents = bundle()
-        del documents["doctor_notes"]
+        del documents["discharge_summary"]
         response = run(documents, elective_cosmetic=True)
         self.assertEqual((response.decision, response.approved_amount), (Decision.REJECT, 0))
 
@@ -112,11 +112,29 @@ class DocumentWorkflowTests(unittest.TestCase):
         response = run(bundle(), extract=fake)
         self.assertEqual(response.decision, Decision.PARTIALLY_APPROVE, response.reasoning)
 
+    def test_a_bill_line_is_not_read_as_the_claim_total(self):
+        def fake(text):
+            line = "Surgery charges         5500.00"
+            if line not in text:
+                return {"facts": []}
+            return {"facts": [dict(field="billed_amount", value="5500.00", excerpt=line, uncertain=False)]}
+
+        response = run(bundle(), extract=fake)
+        self.assertEqual(response.decision, Decision.PARTIALLY_APPROVE, response.reasoning)
+        self.assertEqual(response.claimed_amount, Decimal("10000.00"))
+
     def test_unreadable_bill_asks_for_a_readable_copy(self):
         response = run(bundle() | {"final_bill": b""}, transcribe=lambda data, mime: "", bill_type="image/png")
         self.assertEqual(response.decision, Decision.NEEDS_MORE_INFORMATION)
         self.assertIn("readable copy", response.reasoning)
         self.assertNotIn("estimate", response.reasoning)
+
+    def test_estimate_uploaded_as_final_bill_asks_for_the_final_bill(self):
+        estimate = BILL.replace("FINAL ITEMISED BILL", "COST ESTIMATE - ESTIMATE ONLY, NOT A FINAL BILL")
+        response = run(bundle() | {"final_bill": estimate})
+        self.assertEqual(response.decision, Decision.NEEDS_MORE_INFORMATION)
+        self.assertIsNone(response.approved_amount)
+        self.assertIn("final_bill_document", [item.field for item in response.missing_information])
 
     def test_form_amount_must_match_the_final_bill(self):
         response = run(bundle(), billed_amount="12000")

@@ -1,7 +1,7 @@
-"""Write the 10 synthetic claim bundles: form.json plus pre-auth, final bill and doctor notes.
+"""Write the 10 synthetic claim bundles: form.json plus final bill, discharge summary and pre-auth.
 
 Run from the project root:  backend/venv/bin/python evaluation/make_claims.py
-The expected outcomes are written by hand in expected_bundles.json, not generated here.
+The expected outcomes are written by hand in expected_results.json, not generated here.
 """
 import io
 import json
@@ -11,7 +11,6 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = Path(__file__).resolve().parent / "claims"
-LABELS = {"preauth": "preauth", "final_bill": "final_bill", "doctor_notes": "doctor_notes"}
 
 
 def text_pdf(text: str) -> bytes:
@@ -77,9 +76,12 @@ Grand total: {money(total)}
 """
 
 
-def doctor_notes(case):
-    return f"""DOCTOR NOTES
+def discharge_summary(case):
+    return f"""DISCHARGE SUMMARY
 Patient name: {case['patient']}
+Hospital: {case['hospital']}
+Admission date: {case['admitted']}
+Discharge date: {case['discharged']}
 Diagnosis: {case['diagnosis']}
 Procedure: {case['procedure']}
 {case['notes']}
@@ -112,8 +114,8 @@ CASES = [
     case("C06-reject-waiting-period", "Sanjay Kumar", "Gallstones", "Cholecystectomy",
          [("Room charges", 7000), ("Surgery charges", 21000)], enrolled="2026-02-20", admitted="2026-03-01",
          discharged="2026-03-03"),
-    case("C07-nmi-missing-notes", "Farah Khan", "Acute gastroenteritis", "Intravenous fluid therapy",
-         [("Room charges", 5000), ("Medicines", 2000)], omit=("doctor_notes",)),
+    case("C07-nmi-missing-discharge-summary", "Farah Khan", "Acute gastroenteritis", "Intravenous fluid therapy",
+         [("Room charges", 5000), ("Medicines", 2000)], omit=("discharge_summary",)),
     case("C08-nmi-unreadable-bill", "Deepak Verma", "Pneumonia", "Oxygen therapy",
          [("Room charges", 9000), ("Medicines", 3000)], bill_as="blank"),
     case("C09-fraud-signals", "Kiran Reddy", "Typhoid fever", "Antibiotic therapy",
@@ -142,12 +144,13 @@ def form(case, documents):
 
 
 def main():
-    shutil.rmtree(OUT, ignore_errors=True)
+    for old in OUT.glob("C*"):  # keep claims/README.md
+        shutil.rmtree(old)
     for item in CASES:
         folder = OUT / item["name"]
         folder.mkdir(parents=True)
         documents = []
-        for kind, build in (("preauth", preauth), ("final_bill", final_bill), ("doctor_notes", doctor_notes)):
+        for kind, build in (("final_bill", final_bill), ("discharge_summary", discharge_summary), ("preauth", preauth)):
             if kind in item["omit"]:
                 continue
             style = item["bill_as"] if kind == "final_bill" else "txt"

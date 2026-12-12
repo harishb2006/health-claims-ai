@@ -1,4 +1,7 @@
-"""M3: pull claim facts from the form and documents and check that they agree."""
+"""M3: pull claim facts from the form and documents and check that they agree.
+
+Also reads the final bill's line items for the financial step.
+"""
 from ...schemas import DocumentType
 from ...services.bill_parser import parse_line_items
 from ...services.entity_extractor import extract_claim

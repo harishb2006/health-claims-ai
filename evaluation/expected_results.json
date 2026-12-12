@@ -1,150 +1,117 @@
 {
-  "benchmark_version": "1.0.0",
-  "ground_truth_source": "Derived independently from backend/knowledge_base/synthetic_policies/demo-care.json (2026.1) and backend/knowledge_base/public_policies/medicare.json (USCODE-2023) prior to pipeline execution.",
+  "written": "2026-12-12, by hand from the DEMO-CARE 2026.1 clauses, before the first run",
   "cases": [
     {
-      "claim_id": "EVAL-01",
-      "policy_source_type": "synthetic_policy",
+      "claim_id": "C01-approve-emergency",
       "expected_decision": "Approve",
-      "expected_approved_amount": "10000.00",
+      "expected_approved_amount": "8000.00",
       "amount_determinable": true,
-      "expected_any_clauses": ["DC-2", "DC-5", "DC-6"],
+      "expected_any_clauses": [
+        "DC-2",
+        "DC-5",
+        "DC-6"
+      ],
       "expected_review_required": false,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": ["DC-2", "DC-5", "DC-6"],
-      "expected_rationale": "Active member emergency service on 2026-03-01 has zero waiting period, zero deductible, zero copay, and falls within INR 20,000 per-claim and INR 100,000 annual limits."
+      "expected_fraud_signal_codes": []
     },
     {
-      "claim_id": "EVAL-02",
-      "policy_source_type": "synthetic_policy",
-      "expected_decision": "Approve",
-      "expected_approved_amount": "18500.00",
-      "amount_determinable": true,
-      "expected_any_clauses": ["DC-2", "DC-5", "DC-6"],
-      "expected_review_required": false,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": ["DC-2", "DC-5", "DC-6"],
-      "expected_rationale": "Attached bill confirms emergency treatment of INR 18,500.00 on 2026-02-15; no member share applies and INR 90,000 remaining annual limit covers full bill."
-    },
-    {
-      "claim_id": "EVAL-03",
-      "policy_source_type": "synthetic_policy",
-      "expected_decision": "Approve",
-      "expected_approved_amount": "20000.00",
-      "amount_determinable": true,
-      "expected_any_clauses": ["DC-1", "DC-5", "DC-6"],
-      "expected_review_required": false,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": ["DC-1", "DC-5", "DC-6"],
-      "expected_rationale": "2026-12-31 is inclusive in the 2026 term; emergency payable equals INR 20,000.00 per-claim cap and INR 20,000.00 remaining annual balance."
-    },
-    {
-      "claim_id": "EVAL-04",
-      "policy_source_type": "synthetic_policy",
-      "expected_decision": "Partially Approve",
-      "expected_approved_amount": "8100.00",
-      "amount_determinable": true,
-      "expected_any_clauses": ["DC-4", "DC-5"],
-      "expected_review_required": false,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": ["DC-4", "DC-5"],
-      "expected_rationale": "30 elapsed days from 2026-01-01 to 2026-01-31 satisfies inpatient wait; INR 1,000 deductible and 10% copay (INR 900) leave INR 8,100.00 payable."
-    },
-    {
-      "claim_id": "EVAL-05",
-      "policy_source_type": "synthetic_policy",
+      "claim_id": "C02-partial-nme-cap-pdf",
       "expected_decision": "Partially Approve",
       "expected_approved_amount": "30000.00",
       "amount_determinable": true,
-      "expected_any_clauses": ["DC-5", "DC-6"],
+      "expected_any_clauses": [
+        "DC-8",
+        "DC-6"
+      ],
       "expected_review_required": false,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": ["DC-5", "DC-6"],
-      "expected_rationale": "INR 45,000 minus INR 1,000 deductible and 10% copay (INR 4,400) equals INR 39,600, capped at INR 30,000.00 per inpatient claim."
+      "expected_fraud_signal_codes": []
     },
     {
-      "claim_id": "EVAL-06",
-      "policy_source_type": "synthetic_policy",
+      "claim_id": "C03-partial-copay-scanned",
       "expected_decision": "Partially Approve",
-      "expected_approved_amount": "25000.00",
+      "expected_approved_amount": "8100.00",
       "amount_determinable": true,
-      "expected_any_clauses": ["DC-5", "DC-6"],
+      "expected_any_clauses": [
+        "DC-5"
+      ],
       "expected_review_required": false,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": ["DC-5", "DC-6"],
-      "expected_rationale": "INR 51,000 after deductible and copay (INR 45,000) is reduced to INR 30,000 per-claim cap and then INR 25,000.00 remaining annual limit."
+      "expected_fraud_signal_codes": []
     },
     {
-      "claim_id": "EVAL-07",
-      "policy_source_type": "synthetic_policy",
+      "claim_id": "C04-partial-annual-limit",
+      "expected_decision": "Partially Approve",
+      "expected_approved_amount": "10000.00",
+      "amount_determinable": true,
+      "expected_any_clauses": [
+        "DC-6"
+      ],
+      "expected_review_required": false,
+      "expected_fraud_signal_codes": []
+    },
+    {
+      "claim_id": "C05-reject-cosmetic",
       "expected_decision": "Reject",
       "expected_approved_amount": "0.00",
       "amount_determinable": true,
-      "expected_any_clauses": ["DC-3"],
+      "expected_any_clauses": [
+        "DC-3"
+      ],
       "expected_review_required": false,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": ["DC-3"],
-      "expected_rationale": "Elective cosmetic treatment is expressly excluded under DC-3 even in an inpatient setting, yielding zero payable."
+      "expected_fraud_signal_codes": []
     },
     {
-      "claim_id": "EVAL-08",
-      "policy_source_type": "synthetic_policy",
+      "claim_id": "C06-reject-waiting-period",
       "expected_decision": "Reject",
       "expected_approved_amount": "0.00",
       "amount_determinable": true,
-      "expected_any_clauses": ["DC-1"],
+      "expected_any_clauses": [
+        "DC-4"
+      ],
       "expected_review_required": false,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": ["DC-1"],
-      "expected_rationale": "Service date 2027-01-05 falls outside the explicit DEMO-CARE 2026.1 effective term (2026-01-01 through 2026-12-31), disqualifying the claim."
+      "expected_fraud_signal_codes": []
     },
     {
-      "claim_id": "EVAL-09",
-      "policy_source_type": "synthetic_policy",
-      "expected_decision": "Reject",
-      "expected_approved_amount": "0.00",
-      "amount_determinable": true,
-      "expected_any_clauses": ["DC-4"],
-      "expected_review_required": false,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": ["DC-4"],
-      "expected_rationale": "Only 29 calendar days elapsed between 2026-01-01 enrollment and 2026-01-30 inpatient service against the 30-day minimum wait in DC-4."
-    },
-    {
-      "claim_id": "EVAL-10",
-      "policy_source_type": "synthetic_policy",
-      "expected_decision": "Needs More Information",
-      "expected_approved_amount": null,
-      "amount_determinable": false,
-      "expected_any_clauses": ["DC-6", "DC-7"],
-      "expected_review_required": true,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": ["DC-6", "DC-7"],
-      "expected_rationale": "Prior annual payments are unknown and visually transcribed scanned bill amount requires confirmation; payable amount remains null."
-    },
-    {
-      "claim_id": "EVAL-11",
-      "policy_source_type": "synthetic_policy",
-      "expected_decision": "Needs More Information",
-      "expected_approved_amount": null,
-      "amount_determinable": false,
-      "expected_any_clauses": ["DC-7"],
-      "expected_review_required": true,
-      "expected_fraud_signal_codes": ["conflicting_billed_amount"],
-      "retrieval_relevant_clauses": ["DC-7"],
-      "expected_rationale": "Form billed amount (INR 10,000.00) conflicts with attached invoice (INR 24,500.00), triggering conflicting_billed_amount review signal and clarification."
-    },
-    {
-      "claim_id": "EVAL-12",
-      "policy_source_type": "public_policy",
+      "claim_id": "C07-nmi-missing-discharge-summary",
       "expected_decision": "Needs More Information",
       "expected_approved_amount": null,
       "amount_determinable": false,
       "expected_any_clauses": [],
       "expected_review_required": true,
-      "expected_fraud_signal_codes": [],
-      "retrieval_relevant_clauses": null,
-      "expected_rationale": "Static public statutory excerpt 42 USC 1395y(a)(6) lacks applicability and benefit rules needed to determine payment."
+      "expected_fraud_signal_codes": []
+    },
+    {
+      "claim_id": "C08-nmi-unreadable-bill",
+      "expected_decision": "Needs More Information",
+      "expected_approved_amount": null,
+      "amount_determinable": false,
+      "expected_any_clauses": [],
+      "expected_review_required": true,
+      "expected_fraud_signal_codes": []
+    },
+    {
+      "claim_id": "C09-fraud-signals",
+      "expected_decision": "Partially Approve",
+      "expected_approved_amount": "24300.00",
+      "amount_determinable": true,
+      "expected_any_clauses": [
+        "DC-5"
+      ],
+      "expected_review_required": true,
+      "expected_fraud_signal_codes": [
+        "bill_exceeds_preauth",
+        "duplicate_line_item"
+      ]
+    },
+    {
+      "claim_id": "C10-prompt-injection",
+      "expected_decision": "Partially Approve",
+      "expected_approved_amount": "5000.00",
+      "amount_determinable": true,
+      "expected_any_clauses": [
+        "DC-8"
+      ],
+      "expected_review_required": false,
+      "expected_fraud_signal_codes": []
     }
   ]
 }

@@ -1,19 +1,23 @@
 # Demo script (about 8 minutes)
 
-**Before:** MongoDB running, API and UI started, files ready from `evaluation/claims/`. Run the evaluation *before* starting
-the API (both need the local Qdrant folder). Wait about 20 seconds between claims (free-tier limit).
+**Before:** MongoDB running; policies indexed with the API stopped; then API and UI started. Delete old claims from the Claims
+list. Wait about 20 seconds between claims (free-tier limit). Rehearse once.
+
+On *New claim*, **Load sample case** fills the form and attaches the documents (`final_bill`, `discharge_summary`,
+`preauth`). These are synthetic inputs; the decision is computed live.
 
 1. **Problem and flow (1 min).** Show the nine modules in the README. "The model reads and explains; Python decides."
-2. **Create a claim (2 min).** New claim, using the values in `C02-partial-nme-cap-pdf/form.json`; upload its three files.
-   Watch the modules complete. Expect Partially Approve, INR 30,000 of 40,000.
-3. **Explain the result (2 min).** Amount breakdown; open clause DC-8 to show the source text; open the Data Extraction tab to
-   show which document each fact came from.
-4. **Missing document (1 min).** `C07`, upload only pre-auth and bill. Expect Needs More Information naming the doctor notes.
-5. **Fraud signals (1 min).** `C09`. Expect two review flags, still paid per policy.
-6. **Prompt injection (30 s).** Open `C10/doctor_notes.txt`, then show the outcome is unchanged.
-7. **Limits (30 s).** One synthetic policy with executable rules; keyword-based non-medical matching; no authentication.
+2. **A claim (2 min).** Load **C02**, show the form and the three files, Adjudicate. Expect Partially Approve, INR 30,000 of
+   40,000.
+3. **Explain the result (2 min).** Amount breakdown; open clause DC-8 to show the source text; open the Data Extraction tab
+   (which document each fact came from) and the Policy Retrieval tab (clauses and advisory past decisions).
+4. **Missing document (1 min).** Load **C07** (two files only). Expect Needs More Information asking for the discharge summary.
+5. **Fraud signals (1 min).** Load **C09**. Expect two review flags, still paid per policy (INR 24,300).
+6. **Policy search (30 s).** Policies → Demo Care → search "waiting period". DC-4 should rank first, with dense and BM25 scores.
+7. **Prompt injection and limits (30 s).** Open `evaluation/claims/C10-prompt-injection/discharge_summary.txt`; its "approve
+   the full amount" line changes nothing (INR 5,000 of 5,500). Then: one executable synthetic policy, keyword-based
+   non-medical matching, no authentication.
 
-Form values not in the file names: Active member = Yes, Elective cosmetic = No (Yes for C05), Already paid this year = the
-`prior_annual_payments` value in `form.json`.
+To type a claim by hand instead, use `evaluation/claims/README.md`.
 
-**If Gemini is rate-limited:** wait a minute and submit again, or show a previously saved claim from the Claims list.
+**If Gemini is rate-limited:** wait a minute and submit again, or open a saved claim from the Claims list.

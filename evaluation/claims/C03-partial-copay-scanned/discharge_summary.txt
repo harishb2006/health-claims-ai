@@ -1,5 +1,8 @@
-DOCTOR NOTES
+DISCHARGE SUMMARY
 Patient name: Meena Iyer
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-12
 Diagnosis: Dengue fever
 Procedure: Intravenous fluid therapy
 Patient examined and treated. Recovery uneventful.

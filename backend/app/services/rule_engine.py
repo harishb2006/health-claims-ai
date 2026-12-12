@@ -1,4 +1,7 @@
-"""Evaluate the versioned Demo Care benefit directly from the binding knowledge base."""
+"""Decide a claim from the binding machine rules of an executable policy in the knowledge base.
+
+Decimal arithmetic in the policy's order: non-medical items, deductible, copay, caps.
+"""
 import json
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -7,7 +10,7 @@ from pathlib import Path
 from ..schemas import Decision, FraudSignal, MissingInformation, PolicyCitation, RuleEvaluationResult
 from ..schemas.claim import IntakeAssessment
 from ..schemas.rules import PaymentBreakdown, RuleAssessment
-from .claim_validator import KB, comparison_key, merge_values, normalize
+from .claim_validator import KB, comparison_key, executable_rules, merge_values, normalize
 
 
 FINANCIAL_KINDS = {"non_medical", "member_share", "limits", "decision"}
@@ -21,7 +24,14 @@ class UnsupportedTerms(ValueError):
     """This version uses a rule or payment order outside the implemented scope."""
 
 
-def _demo_rules(root, policy_id, version):
+def _is_executable(root, policy_id, version):
+    try:
+        return executable_rules(policy_id, version, root) is not None
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        raise PolicyDataError("Could not load verified policy rules") from exc
+
+
+def _load_rules(root, policy_id, version):
     def read(path):
         return json.loads((root / path).read_text(encoding="utf-8"))
 
@@ -91,6 +101,9 @@ def _demo_rules(root, policy_id, version):
                 or params["member_share"]["copay_rounding"] != ROUND_HALF_UP
                 or params["member_share"]["minor_unit"] != "0.01"):
             raise UnsupportedTerms("Unsupported policy mechanics.")
+        ratio = Decimal(rules["review"]["bill_over_preauth_ratio"])
+        if not ratio.is_finite() or ratio < 1:
+            raise PolicyDataError("Invalid pre-authorisation review ratio")
         for key in ("effective_from", "effective_through"):
             if params["eligibility"][key] != policy[key]:
                 raise PolicyDataError("Policy dates and rule dates disagree")
@@ -141,18 +154,14 @@ def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> Ru
             issues[field] = MissingInformation(field=field, reason=question)
             result.missing_information.append(issues[field])
 
-    if "final_bill" in issues or "service_confirmation" in issues:
-        result.reasoning = "The submitted estimate does not establish the final expense or completed service."
-        return result
-
     version = intake.applicable_policy_version or facts.policy_version
-    if (facts.policy_id != "DEMO-CARE" or not version or not facts.service_start
-            or (facts.policy_version and facts.policy_version != version)):
+    if (not version or not facts.service_start or (facts.policy_version and facts.policy_version != version)
+            or not _is_executable(knowledge_base, facts.policy_id, version)):
         if not result.missing_information:
             ask("policy_version", "Please supply an applicable policy version with supported rules.")
         return result
     try:
-        rules, citations = _demo_rules(knowledge_base, facts.policy_id, version)
+        rules, citations = _load_rules(knowledge_base, facts.policy_id, version)
     except UnsupportedTerms as exc:
         ask("policy_version", f"{exc} Please supply supported policy terms.")
         return result
@@ -266,10 +275,22 @@ def rule_ids_of_kind(knowledge_base: Path, intake: IntakeAssessment, kinds: set[
     """IDs of the applicable policy's rules of the given kinds (used to group results for display)."""
     facts = intake.entities
     version = intake.applicable_policy_version or facts.policy_version
-    if facts.policy_id != "DEMO-CARE" or not version:
+    if not version or not _is_executable(knowledge_base, facts.policy_id, version):
         return set()
     try:
-        rules, _ = _demo_rules(knowledge_base, facts.policy_id, version)
+        rules, _ = _load_rules(knowledge_base, facts.policy_id, version)
     except UnsupportedTerms:
         return set()
     return {rule["rule_id"] for kind, rule in rules.items() if kind in kinds}
+
+
+def preauth_review_ratio(knowledge_base: Path, intake: IntakeAssessment) -> Decimal | None:
+    """How far a final bill may exceed the pre-authorisation before a person should review it."""
+    version = intake.applicable_policy_version or intake.entities.policy_version
+    if not version or not _is_executable(knowledge_base, intake.entities.policy_id, version):
+        return None
+    rules = executable_rules(intake.entities.policy_id, version, knowledge_base)
+    try:
+        return Decimal(rules["review"]["bill_over_preauth_ratio"])
+    except (KeyError, TypeError, InvalidOperation) as exc:
+        raise PolicyDataError("Could not load the pre-authorisation review ratio") from exc

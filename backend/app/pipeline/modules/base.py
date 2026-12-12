@@ -1,10 +1,13 @@
-"""Helpers shared by the modules."""
+"""Helpers shared by the modules: document labels and the ModuleResult builder.
+
+Labels match the UI: Final itemised bill, Discharge summary, Pre-authorisation.
+"""
 from ...schemas import DocumentType, ModuleResult
 
 DOCUMENT_LABELS = {
     DocumentType.PREAUTH: "Pre-authorisation",
     DocumentType.FINAL_BILL: "Final itemised bill",
-    DocumentType.DOCTOR_NOTES: "Doctor notes",
+    DocumentType.DISCHARGE_SUMMARY: "Discharge summary",
     DocumentType.OTHER: "Other document",
 }
 

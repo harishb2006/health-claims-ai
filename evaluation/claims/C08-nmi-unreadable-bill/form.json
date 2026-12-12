@@ -19,19 +19,19 @@
   },
   "documents": [
     {
-      "document_id": "preauth",
-      "document_type": "preauth",
-      "file_name": "preauth.txt"
-    },
-    {
       "document_id": "final_bill",
       "document_type": "final_bill",
       "file_name": "final_bill.png"
     },
     {
-      "document_id": "doctor_notes",
-      "document_type": "doctor_notes",
-      "file_name": "doctor_notes.txt"
+      "document_id": "discharge_summary",
+      "document_type": "discharge_summary",
+      "file_name": "discharge_summary.txt"
+    },
+    {
+      "document_id": "preauth",
+      "document_type": "preauth",
+      "file_name": "preauth.txt"
     }
   ]
 }

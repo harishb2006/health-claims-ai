@@ -1,13 +1,16 @@
-"""M7: consistency signals for a human reviewer. A signal never rejects a claim by itself."""
+"""M7: consistency signals for a human reviewer (e.g. bill far above the pre-authorisation).
+
+A signal flags the claim for review; it never rejects a claim by itself.
+"""
 from collections import Counter
 from decimal import Decimal
 
 from ...schemas import FraudSignal
+from ...services.rule_engine import preauth_review_ratio
 from .base import result
 
 KEY = "fraud_check"
 LABEL = "Fraud & Consistency Check"
-PREAUTH_TOLERANCE = Decimal("1.10")  # flag a final bill more than 10% above the pre-auth
 
 
 def run(state, deps):
@@ -18,9 +21,10 @@ def run(state, deps):
     def flag(code, description):
         signals.append(FraudSignal(code=code, description=description))
 
-    if facts.billed_amount and facts.preauth_amount and facts.billed_amount > facts.preauth_amount * PREAUTH_TOLERANCE:
-        flag("bill_exceeds_preauth", f"Final bill {facts.billed_amount:.2f} is more than 10% above the "
-                                     f"pre-authorised {facts.preauth_amount:.2f}.")
+    ratio = preauth_review_ratio(deps.knowledge_base, intake)
+    if ratio and facts.billed_amount and facts.preauth_amount and facts.billed_amount > facts.preauth_amount * ratio:
+        flag("bill_exceeds_preauth", f"Final bill {facts.billed_amount:.2f} is more than {(ratio - 1) * 100:.0f}% "
+                                     f"above the pre-authorised {facts.preauth_amount:.2f}.")
     total = sum((item.amount for item in items), Decimal(0))
     if items and facts.billed_amount and total != facts.billed_amount:
         flag("line_items_total_mismatch",

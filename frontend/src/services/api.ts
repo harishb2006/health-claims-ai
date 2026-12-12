@@ -1,9 +1,9 @@
+// Calls to the FastAPI backend. Base URL comes from VITE_API_BASE_URL.
 import type {
   AdjudicationResponse,
   ClaimIntake,
   PolicyCatalogResponse,
   PolicySummary,
-  PolicyClauseSummary,
 } from '../types/claims.ts';
 
 const RAW_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://127.0.0.1:8000';
@@ -93,33 +93,48 @@ export const deleteClaim = (id: string) =>
     method: 'DELETE',
   });
 
-export function uploadPolicy(body: FormData, adminKey: string) {
-  return requestJson<PolicySummary>('/api/v1/policies', {
-    method: 'POST', body, headers: { 'X-Admin-Key': adminKey },
-  });
-}
-
 function policyPath(policy: Pick<PolicySummary, 'policy_id' | 'policy_version'>) {
   return '/api/v1/policies/' + encodeURIComponent(policy.policy_id) + '/' + encodeURIComponent(policy.policy_version);
 }
 
-export function policyIndexProgress(id: string, version: string, signal: AbortSignal) {
-  return requestJson<{ indexed: number; total: number }>(
-    policyPath({ policy_id: id, policy_version: version }) + '/progress', { signal },
-  );
-}
-
-export function indexedClauses(policy: PolicySummary, signal: AbortSignal) {
-  return requestJson<PolicyClauseSummary[]>(policyPath(policy) + '/clauses', { signal });
-}
-
+/** One result of the hybrid (dense + BM25) policy search. */
 export interface PolicyHit {
   record_id: string;
-  citation: { page: number | null };
   excerpt: string;
+  section?: string | null;
+  citation: { clause_id: string; page?: number | null } | null;
   relevance_score: number;
+  dense_score?: number | null;
+  bm25_score?: number | null;
+  binding: boolean;
+  source_type: string;
 }
 
 export function searchPolicy(policy: PolicySummary, query: string) {
   return requestJson<PolicyHit[]>(policyPath(policy) + '/search?' + new URLSearchParams({ q: query }));
+}
+
+/** A synthetic sample claim that can be loaded into the form. Inputs only. */
+export interface SampleCase {
+  case: string;
+  patient_name: string | null;
+  procedure: string | null;
+  files: string[];
+}
+
+export const listSamples = (signal?: AbortSignal) => requestJson<SampleCase[]>('/api/v1/samples', { signal });
+
+/** Download the sample's form and documents, ready to put into the New Claim page. */
+export async function loadSample(sample: SampleCase): Promise<{ claim: ClaimIntake; files: File[] }> {
+  const base = '/api/v1/samples/' + encodeURIComponent(sample.case) + '/';
+  const claim = await requestJson<ClaimIntake>(base + 'form.json');
+  const files = await Promise.all(
+    sample.files.map(async (name) => {
+      const response = await fetch(`${API_BASE_URL}${base}${encodeURIComponent(name)}`);
+      if (!response.ok) throw await parseError(response);
+      const blob = await response.blob();
+      return new File([blob], name, { type: blob.type });
+    }),
+  );
+  return { claim, files };
 }

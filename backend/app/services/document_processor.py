@@ -1,4 +1,7 @@
-"""Request-scoped document extraction. Results never enter the policy index."""
+"""Turn one uploaded file (TXT, PDF, JPEG, PNG) into page text, within size and page limits.
+
+Results are per request and never enter the policy index.
+"""
 import base64
 import io
 import threading

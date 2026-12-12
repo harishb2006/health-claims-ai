@@ -1,3 +1,7 @@
+"""Facts extracted from a claim and where each came from (form, narrative or document page).
+
+IntakeAssessment is what the rules see: reconciled facts plus any questions to ask.
+"""
 from enum import StrEnum
 from typing import Literal
 

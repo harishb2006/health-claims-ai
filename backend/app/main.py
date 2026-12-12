@@ -1,4 +1,8 @@
-"""FastAPI application entrypoint with client lifecycles, CORS, validation, and OpenAPI."""
+"""FastAPI application: starts MongoDB, Qdrant and the embedding client, then mounts the routes.
+
+Also sets restrictive CORS, a safe validation-error message (field names only, never input
+values) and adds the claim/response schemas to the OpenAPI document.
+"""
 import logging
 import threading
 from contextlib import asynccontextmanager
@@ -15,8 +19,8 @@ from qdrant_client import QdrantClient
 
 from .api.claims import router as claims_router
 from .api.policies import router as policies_router
-from .api.history import router as history_router
 from .api.health import router as health_router
+from .api.samples import router as samples_router
 from .core.config import Settings
 from .pipeline.adjudication import PipelineDeps, default_transcriber, make_retriever
 from .schemas import AdjudicationResponse, ClaimIntake, ExtractedClaimEntities, PolicyClause
@@ -102,12 +106,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=cfg.cors_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Accept", "X-Admin-Key"],
+        allow_headers=["Content-Type", "Accept"],
     )
 
     application.include_router(health_router)
+    application.include_router(samples_router)
     application.include_router(claims_router)
-    application.include_router(history_router)
     application.include_router(policies_router)
     application.state.settings = cfg
 

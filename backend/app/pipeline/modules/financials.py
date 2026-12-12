@@ -1,4 +1,7 @@
-"""M6: show how the payable amount was calculated (the rule engine does the arithmetic)."""
+"""M6: show how the payable amount was calculated.
+
+The rule engine does all arithmetic in Decimal; this module only reports the breakdown.
+"""
 from .base import result
 
 KEY = "financials"

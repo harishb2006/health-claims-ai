@@ -1,5 +1,5 @@
 {
-  "claim_id": "C07-nmi-missing-notes",
+  "claim_id": "C07-nmi-missing-discharge-summary",
   "require_documents": true,
   "entities": {
     "policy_id": "DEMO-CARE",
@@ -19,14 +19,14 @@
   },
   "documents": [
     {
-      "document_id": "preauth",
-      "document_type": "preauth",
-      "file_name": "preauth.txt"
-    },
-    {
       "document_id": "final_bill",
       "document_type": "final_bill",
       "file_name": "final_bill.txt"
+    },
+    {
+      "document_id": "preauth",
+      "document_type": "preauth",
+      "file_name": "preauth.txt"
     }
   ]
 }

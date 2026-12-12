@@ -1,3 +1,8 @@
+"""Extract claim facts from the narrative and each uploaded document.
+
+Labelled bill lines are read with regex; other text goes to the model, and every fact must
+quote its source. A final bill that says it is only an estimate is not used as the bill.
+"""
 import re
 from collections.abc import Callable, Mapping, Sequence
 
@@ -8,7 +13,6 @@ from ..core.config import Settings
 from ..schemas import ClaimIntake, DocumentType, MissingInformation
 from ..schemas.claim import FactEvidence, IntakeAssessment, ModelExtraction, QuotedFact
 from .bill_parser import parse_line_items
-from .estimate_intake import EstimateContext, separate_estimate_pages
 from .chat_model import chat_model
 from .claim_validator import MONEY_FIELDS, assess
 from .document_processor import MAX_CHARS, MAX_CLAIM_PAGES, PageText
@@ -22,6 +26,9 @@ QUALIFIED_TOTAL = re.compile(
     rf"(?:(?P<prefix>{MONEY_TOKEN})\s*(?P<amount>{NUMBER_TOKEN})|"
     rf"(?P<first>{NUMBER_TOKEN})\s*(?P<suffix>{MONEY_TOKEN}))"
 )
+
+# A final bill that calls itself an estimate is a quote, not proof of the final expense.
+ESTIMATE_ONLY = re.compile(r"\bestimate only\b|\bnot a final bill\b", re.I)
 
 CHUNK_CHARS = 12000  # large enough for a whole document, to stay inside provider rate limits
 CHUNK_OVERLAP = 200
@@ -175,7 +182,7 @@ def _field_for_document(document_type, field: str) -> str | None:
         if field in {"service_start", "service_end"}:
             return None
         return "preauth_amount" if field == "billed_amount" else field
-    if document_type == DocumentType.DOCTOR_NOTES and field in {"billed_amount", "currency", "preauth_amount"}:
+    if document_type == DocumentType.DISCHARGE_SUMMARY and field in {"billed_amount", "currency", "preauth_amount"}:
         return None
     return field
 
@@ -197,8 +204,6 @@ def extract_claim(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | 
     ids = [doc.document_id for doc in claim.documents or []]
     if len(set(ids)) != len(ids) or set(pages) - set(ids):
         raise ValueError("Extracted pages must reference unique declared document IDs")
-    estimate_context = EstimateContext()
-    has_estimate = False
     if (sum(len(p) for p in pages.values()) > MAX_CLAIM_PAGES or
             sum(len(page.text) for group in pages.values() for page in group) + len(claim.narrative or "") > MAX_CHARS):
         raise ValueError("Claim exceeds the supported extraction size")
@@ -211,10 +216,11 @@ def extract_claim(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | 
         issue_field = f"{doc_id}_document" if types.get(doc_id) else doc_id
         if not doc_pages:
             issues.append(MissingInformation(field=issue_field, reason="Please supply the declared document or its text."))
-        # A pre-auth is expected to be an estimate; other documents that are one need the final bill.
-        if types.get(doc_id) != DocumentType.PREAUTH:
-            provisional, doc_pages = separate_estimate_pages(doc_id, doc_pages, estimate_context)
-            has_estimate |= provisional
+        if types.get(doc_id) == DocumentType.FINAL_BILL and any(ESTIMATE_ONLY.search(p.text) for p in doc_pages):
+            issues.append(MissingInformation(field="final_bill_document", reason=(
+                "The document uploaded as the final bill says it is only an estimate. "
+                "Please provide the final itemised bill.")))
+            continue  # never read a quote's amounts as the billed expense
         readable = [page for page in doc_pages if page.text.strip()]
         if readable:
             sources.append(("document", doc_id, readable))
@@ -258,6 +264,9 @@ def extract_claim(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | 
                         continue
                     seen_facts.add(dedup_key)
                     field = _field_for_document(types.get(doc_id), fact.field.value)
+                    # One itemised line is never the claim total; the labelled total is read directly.
+                    if field == "billed_amount" and parse_line_items([PageText(1, fact.excerpt, "native", False)]):
+                        continue
                     if field is None or (field in {"procedure", "claim_type", "diagnosis", "symptoms"}
                                          and (doc_id, fact.value.strip().casefold()) in billed_lines):
                         continue
@@ -286,6 +295,4 @@ def extract_claim(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | 
             raise ExtractionError("Invalid structured extraction response") from exc
         except Exception as exc:
             raise ExtractionError("Model entity extraction failed") from exc
-    evidence.extend(estimate_context.policy_evidence)
-    intake = assess(claim.claim_id, evidence, issues)
-    return estimate_context.clarify(intake) if has_estimate else intake
+    return assess(claim.claim_id, evidence, issues)

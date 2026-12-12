@@ -1,4 +1,7 @@
-"""M9: check citations, amounts and consistency, then produce the final decision."""
+"""M9: check citations, amounts and consistency, then produce the final decision.
+
+If anything fails the check, the claim is downgraded to Needs More Information for review.
+"""
 from ...services.verifier import verify_adjudication
 from .base import result
 

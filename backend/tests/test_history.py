@@ -1,4 +1,3 @@
-import json
 import os
 import time
 import unittest
@@ -17,7 +16,7 @@ from backend.app.schemas import ClaimIntake, Decision
 from backend.app.services.claim_validator import KB
 from backend.app.services.entity_extractor import extract_claim
 from backend.app.services.rule_engine import evaluate_rules
-from backend.tests.test_adjudicator import selection
+from backend.tests.test_adjudicator import cases, selection
 
 
 class _FakeCursor:
@@ -130,26 +129,26 @@ class HistoryApiTests(unittest.TestCase):
             knowledge_base=KB,
         )
 
-    def test_dashboard_saves_all_demo_bill_outcomes(self):
+    def test_dashboard_saves_each_outcome_with_the_bill_as_the_charge(self):
         with TestClient(self.app) as client:
             self.app.state.claim_records = self.collection
             self.app.state.pipeline_deps = PipelineDeps(
                 extract=lambda text: {"facts": []}, invoke_adjudicator=Mock(return_value={}), knowledge_base=KB)
-            samples = client.get("/api/v1/demo/claims").json()["samples"]
-            amounts = {"demo-approve-emergency": "10000.00", "demo-partial-inpatient": "8100.00",
-                       "demo-reject-cosmetic": "0.00", "demo-partial-annual-cap": "25000.00",
-                       "demo-missing-prior-payments": None, "demo-medicare-unsupported": None}
-            for sample in samples:
-                with self.subTest(sample=sample["sample_id"]):
-                    claim = sample["claim"]
-                    # Verify the uploaded bill also works as the only source of the charge.
-                    claim["entities"].pop("billed_amount")
-                    response = client.post("/api/v1/claims", data={"claim": json.dumps(claim)},
-                                           files={"files": ("bill.txt", sample["supporting_bill"], "text/plain")})
+            for intake, _, expected in cases():
+                with self.subTest(claim=intake.claim_id):
+                    facts = intake.entities
+                    bill = (f"Policy ID: {facts.policy_id}\nProcedure: {facts.procedure}\n"
+                            f"Total billed amount: {facts.currency} {facts.billed_amount}\n"
+                            f"Service date: {facts.service_start.isoformat()}")
+                    # The uploaded bill is the only source of the charge.
+                    claim = ClaimIntake(claim_id=intake.claim_id,
+                                        entities=facts.model_copy(update={"billed_amount": None}))
+                    response = client.post("/api/v1/claims", data={"claim": claim.model_dump_json()},
+                                           files={"files": ("bill.txt", bill, "text/plain")})
                     self.assertEqual(response.status_code, 201, response.text)
                     saved = _wait_for_terminal(client, response.json()["id"])
-                    self.assertEqual(saved["decision"], sample["expected_decision"])
-                    self.assertEqual(saved["approved_amount"], amounts[sample["sample_id"]])
+                    self.assertEqual(saved["decision"], expected["decision"])
+                    self.assertEqual(saved["approved_amount"], expected["approved_amount"])
 
     def test_create_progress_filter_read_and_delete_saved_claims(self):
         claim_partial = {

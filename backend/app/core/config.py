@@ -1,3 +1,7 @@
+"""Service settings read from CLAIMS_* environment variables or backend/.env.
+
+Secrets (API keys, the MongoDB URI) are SecretStr values and are never printed or logged.
+"""
 from pathlib import Path
 from typing import Literal
 
@@ -10,10 +14,9 @@ class Settings(BaseSettings):
         env_prefix="CLAIMS_",
         env_file=Path(__file__).resolve().parents[2] / ".env",
         env_file_encoding="utf-8",
+        extra="ignore",  # tolerate retired keys left in an old .env
     )
 
-    policy_admin_key: SecretStr | None = Field(default=None, repr=False, exclude=True)
-    policy_catalog_path: Path = Path(__file__).resolve().parents[2] / ".policy-library.sqlite3"
     mongodb_uri: SecretStr = SecretStr("mongodb://127.0.0.1:27017")
     mongodb_database: str = "claims_ai"
     app_name: str = Field(default="Claims AI", min_length=1)

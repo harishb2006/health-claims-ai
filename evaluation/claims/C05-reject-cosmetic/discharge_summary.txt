@@ -1,5 +1,8 @@
-DOCTOR NOTES
+DISCHARGE SUMMARY
 Patient name: Neha Gupta
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-12
 Diagnosis: Cosmetic concern
 Procedure: Rhinoplasty
 Elective cosmetic surgery requested by the patient.

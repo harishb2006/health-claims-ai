@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+// New claim: step 1 is the claim form, step 2 uploads the three documents, then adjudication starts.
+import { useEffect, useState, type FormEvent } from 'react';
 import { DocumentSlot } from '../components/DocumentSlot.tsx';
-import { createClaim } from '../services/api.ts';
-import { DOCUMENT_SLOTS, buildClaim, emptyForm, formProblem, type ClaimFormValues, type DocumentFiles } from '../services/claimForm.ts';
+import { createClaim, listSamples, loadSample, type SampleCase } from '../services/api.ts';
+import { DOCUMENT_SLOTS, buildClaim, emptyForm, formProblem, sampleToForm, type ClaimFormValues, type DocumentFiles } from '../services/claimForm.ts';
 import { goTo } from '../services/route.ts';
 import type { PolicySummary } from '../types/claims.ts';
 
@@ -16,6 +17,30 @@ export function NewClaimPage({ policies, policyError }: Props) {
   const [files, setFiles] = useState<DocumentFiles>({});
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [samples, setSamples] = useState<SampleCase[]>([]);
+  const [sampleName, setSampleName] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    // Samples are optional: without them the form still works, so a failure just hides the list.
+    listSamples(controller.signal).then(setSamples).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  async function applySample(name: string) {
+    setSampleName(name);
+    const sample = samples.find((s) => s.case === name);
+    if (!sample) return;
+    setError('');
+    try {
+      const loaded = await loadSample(sample);
+      const filled = sampleToForm(loaded.claim, loaded.files, policies);
+      setForm(filled.form);
+      setFiles(filled.files);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load the sample case.');
+    }
+  }
 
   const bind = (name: keyof ClaimFormValues) => ({
     name,
@@ -62,6 +87,20 @@ export function NewClaimPage({ policies, policyError }: Props) {
             “Needs More Information”.
           </p>
           {policyError && <p className="notice" role="alert">{policyError}</p>}
+          {samples.length > 0 && (
+            <label>Load sample case
+              <select value={sampleName} disabled={policies.length === 0}
+                onChange={(e) => void applySample(e.target.value)}>
+                <option value="">None — I will type the claim</option>
+                {samples.map((s) => (
+                  <option key={s.case} value={s.case}>
+                    {s.case.split('-')[0]} · {s.patient_name} · {s.procedure} ({s.files.length} documents)
+                  </option>
+                ))}
+              </select>
+              <span className="muted">Sample synthetic input. It fills the form and attaches the documents; you can edit anything.</span>
+            </label>
+          )}
           <div className="form-grid">
             <label>Claim ID<input required {...bind('claim_id')} /></label>
             <label>Patient name<input required {...bind('patient_name')} /></label>

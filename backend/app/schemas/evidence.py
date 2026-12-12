@@ -1,3 +1,7 @@
+"""A ranked search hit from the policy index (dense + BM25, fused with RRF).
+
+binding=False marks a historical example: advisory context, never a policy clause.
+"""
 from typing import Literal
 
 from . import RetrievedEvidence, Text

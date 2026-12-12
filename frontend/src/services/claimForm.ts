@@ -1,9 +1,10 @@
-import type { ClaimIntake, ExtractedClaimEntities } from '../types/claims.ts';
+import type { ClaimIntake, ExtractedClaimEntities, PolicySummary } from '../types/claims.ts';
 
+/** The three documents a hospital claim needs, in upload order. */
 export const DOCUMENT_SLOTS = [
-  { type: 'preauth', label: 'Pre-authorisation', hint: 'Approved request with procedure and approved amount' },
   { type: 'final_bill', label: 'Final itemised bill', hint: 'Line items and grand total' },
-  { type: 'doctor_notes', label: 'Doctor notes', hint: 'Diagnosis, procedure and clinical notes' },
+  { type: 'discharge_summary', label: 'Discharge summary', hint: 'Diagnosis, procedure, admission and discharge dates' },
+  { type: 'preauth', label: 'Pre-authorisation', hint: 'Approved request and approved amount' },
 ] as const;
 
 export type DocumentSlotType = (typeof DOCUMENT_SLOTS)[number]['type'];
@@ -103,4 +104,28 @@ export function buildClaim(form: ClaimFormValues, files: DocumentFiles): { claim
     uploads.push(named);
   }
   return { claim, uploads };
+}
+
+/** Fill the form and document slots from a loaded sample. The claim ID stays freshly generated. */
+export function sampleToForm(claim: ClaimIntake, uploads: File[], policies: PolicySummary[]) {
+  const entities = (claim.entities ?? {}) as unknown as Record<string, unknown>;
+  const form = emptyForm();
+  const values = form as Record<string, string>;
+  for (const field of TEXT_FIELDS) {
+    if (entities[field] != null) values[field] = String(entities[field]);
+  }
+  for (const field of ['active_member', 'elective_cosmetic'] as const) {
+    if (typeof entities[field] === 'boolean') form[field] = entities[field] ? 'yes' : 'no';
+  }
+  const policy = policies.find((p) => p.policy_id === entities.policy_id);
+  if (policy) form.policy = `${policy.policy_id}|${policy.policy_version}`;
+  form.narrative = claim.narrative ?? '';
+
+  const files: DocumentFiles = {};
+  for (const { type } of DOCUMENT_SLOTS) {
+    const declared = claim.documents?.find((d) => d.document_type === type);
+    const file = uploads.find((f) => f.name === declared?.file_name);
+    if (file) files[type] = file;
+  }
+  return { form, files };
 }

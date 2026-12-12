@@ -1,14 +1,15 @@
+// TypeScript copies of the backend's Pydantic response and request models.
 export type Decision =
   | 'Approve'
   | 'Partially Approve'
   | 'Reject'
   | 'Needs More Information';
 
-export type SourceType = 'synthetic_policy' | 'public_policy';
+type SourceType = 'synthetic_policy' | 'public_policy';
 
-export type RuleResultStatus = 'pass' | 'fail' | 'unknown';
+type RuleResultStatus = 'pass' | 'fail' | 'unknown';
 
-export interface SupportingDocument {
+interface SupportingDocument {
   document_id: string;
   document_type?: string | null;
   file_name?: string | null;
@@ -54,7 +55,7 @@ export interface PolicyCitation {
   page?: number | null;
 }
 
-export interface RetrievedEvidence {
+interface RetrievedEvidence {
   evidence_id: string;
   excerpt: string;
   source_document_id: string;
@@ -62,14 +63,14 @@ export interface RetrievedEvidence {
   relevance_score?: number | null;
 }
 
-export interface RuleEvaluationResult {
+interface RuleEvaluationResult {
   rule_id: string;
   result: RuleResultStatus;
   explanation: string;
   policy_citations?: PolicyCitation[] | null;
 }
 
-export interface FinancialBreakdown {
+interface FinancialBreakdown {
   deductible_amount?: string | null;
   copay_amount?: string | null;
   excluded_amount?: string | null;
@@ -77,7 +78,7 @@ export interface FinancialBreakdown {
   annual_cap_reduction?: string | null;
 }
 
-export type ModuleStatus = 'passed' | 'flagged' | 'failed' | 'not_run';
+type ModuleStatus = 'passed' | 'flagged' | 'failed' | 'not_run';
 
 export interface ModuleResult {
   module_id: string;
@@ -88,13 +89,13 @@ export interface ModuleResult {
   citations: PolicyCitation[];
 }
 
-export interface FraudSignal {
+interface FraudSignal {
   code: string;
   description: string;
   evidence_ids?: string[] | null;
 }
 
-export interface MissingInformation {
+interface MissingInformation {
   field: string;
   reason: string;
 }
@@ -118,7 +119,7 @@ export interface AdjudicationResponse {
   modules?: ModuleResult[] | null;
 }
 
-export interface PolicyClauseSummary {
+interface PolicyClauseSummary {
   clause_id: string;
   section?: string | null;
   page?: number | null;
