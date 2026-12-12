@@ -1,4 +1,5 @@
 """The form + pre-auth + final bill + discharge summary workflow, with the language model faked."""
+
 import io
 import unittest
 from decimal import Decimal
@@ -35,12 +36,26 @@ Procedure: Appendectomy
 
 
 def run(documents, *, extract=lambda text: {"facts": []}, transcribe=None, bill_type="text/plain", **facts):
-    form = dict(policy_id="DEMO-CARE", active_member=True, enrolled_on="2026-01-01", claim_type="inpatient",
-                elective_cosmetic=False, prior_annual_payments="0", billed_amount="10000", currency="INR",
-                patient_name="Asha Rao") | facts
+    form = (
+        dict(
+            policy_id="DEMO-CARE",
+            active_member=True,
+            enrolled_on="2026-01-01",
+            claim_type="inpatient",
+            elective_cosmetic=False,
+            prior_annual_payments="0",
+            billed_amount="10000",
+            currency="INR",
+            patient_name="Asha Rao",
+        )
+        | facts
+    )
     claim = ClaimIntake(
-        claim_id="DOC-1", require_documents=True, entities=form,
-        documents=[SupportingDocument(document_id=kind, document_type=kind) for kind in documents])
+        claim_id="DOC-1",
+        require_documents=True,
+        entities=form,
+        documents=[SupportingDocument(document_id=kind, document_type=kind) for kind in documents],
+    )
     uploads = []
     for kind, content in documents.items():
         if kind == "final_bill" and bill_type == "image/png":
@@ -55,8 +70,11 @@ def run(documents, *, extract=lambda text: {"facts": []}, transcribe=None, bill_
 
 
 def bundle(preauth="10000", diagnosis="Appendicitis"):
-    return {"preauth": PREAUTH.format(preauth=preauth), "final_bill": BILL,
-            "discharge_summary": NOTES.format(diagnosis=diagnosis)}
+    return {
+        "preauth": PREAUTH.format(preauth=preauth),
+        "final_bill": BILL,
+        "discharge_summary": NOTES.format(diagnosis=diagnosis),
+    }
 
 
 def modules(response):
@@ -71,9 +89,20 @@ class DocumentWorkflowTests(unittest.TestCase):
         self.assertEqual(response.approved_amount, Decimal("7650.00"))
         self.assertEqual(response.financial_breakdown.excluded_amount, Decimal("500.00"))
         self.assertIn("DC-8", [citation.clause_id for module in response.modules for citation in module.citations])
-        self.assertEqual([module.module_id for module in response.modules], [
-            "intake_check", "digitisation", "extraction", "policy_rag", "coverage_rules", "financials",
-            "fraud_check", "interpretation", "verification"])
+        self.assertEqual(
+            [module.module_id for module in response.modules],
+            [
+                "intake_check",
+                "digitisation",
+                "extraction",
+                "policy_rag",
+                "coverage_rules",
+                "financials",
+                "fraud_check",
+                "interpretation",
+                "verification",
+            ],
+        )
         self.assertEqual(modules(response)["fraud_check"].status, "passed")
 
     def test_missing_discharge_summary_needs_more_information(self):
@@ -106,8 +135,9 @@ class DocumentWorkflowTests(unittest.TestCase):
         def fake(text):
             if "Surgery charges" not in text:
                 return {"facts": []}
-            return {"facts": [dict(field="procedure", value="Surgery charges",
-                                   excerpt="Surgery charges", uncertain=False)]}
+            return {
+                "facts": [dict(field="procedure", value="Surgery charges", excerpt="Surgery charges", uncertain=False)]
+            }
 
         response = run(bundle(), extract=fake)
         self.assertEqual(response.decision, Decision.PARTIALLY_APPROVE, response.reasoning)
@@ -129,24 +159,48 @@ class DocumentWorkflowTests(unittest.TestCase):
         def fake(text):
             if "abdominal pain" not in text:
                 return {"facts": []}
-            return {"facts": [dict(field="symptoms", value="abdominal pain",
-                                   excerpt="Symptoms: abdominal pain", uncertain=False)]}
+            return {
+                "facts": [
+                    dict(field="symptoms", value="abdominal pain", excerpt="Symptoms: abdominal pain", uncertain=False)
+                ]
+            }
 
         buffer = io.BytesIO()
         Image.new("RGB", (8, 8), "white").save(buffer, format="PNG")
-        claim = ClaimIntake(claim_id="DOC-2", require_documents=True, entities=dict(
-            policy_id="DEMO-CARE", active_member=True, enrolled_on="2026-01-01", claim_type="inpatient",
-            elective_cosmetic=False, prior_annual_payments="0", billed_amount="10000", currency="INR",
-            patient_name="Asha Rao", procedure="Appendectomy", diagnosis="Appendicitis",
-            service_start="2026-03-01", service_end="2026-03-03"),
-            documents=[SupportingDocument(document_id=k, document_type=k)
-                       for k in ("preauth", "final_bill", "discharge_summary")])
-        uploads = [UploadedDocument("preauth", "preauth.png", "image/png", buffer.getvalue()),
-                   UploadedDocument("final_bill", "final_bill.txt", "text/plain", BILL.encode()),
-                   UploadedDocument("discharge_summary", "discharge_summary.txt", "text/plain",
-                                    NOTES.format(diagnosis="Appendicitis").encode())]
-        deps = PipelineDeps(extract=fake, transcribe=lambda data, mime: preauth,
-                            invoke_adjudicator=lambda messages: {})
+        claim = ClaimIntake(
+            claim_id="DOC-2",
+            require_documents=True,
+            entities=dict(
+                policy_id="DEMO-CARE",
+                active_member=True,
+                enrolled_on="2026-01-01",
+                claim_type="inpatient",
+                elective_cosmetic=False,
+                prior_annual_payments="0",
+                billed_amount="10000",
+                currency="INR",
+                patient_name="Asha Rao",
+                procedure="Appendectomy",
+                diagnosis="Appendicitis",
+                service_start="2026-03-01",
+                service_end="2026-03-03",
+            ),
+            documents=[
+                SupportingDocument(document_id=k, document_type=k)
+                for k in ("preauth", "final_bill", "discharge_summary")
+            ],
+        )
+        uploads = [
+            UploadedDocument("preauth", "preauth.png", "image/png", buffer.getvalue()),
+            UploadedDocument("final_bill", "final_bill.txt", "text/plain", BILL.encode()),
+            UploadedDocument(
+                "discharge_summary",
+                "discharge_summary.txt",
+                "text/plain",
+                NOTES.format(diagnosis="Appendicitis").encode(),
+            ),
+        ]
+        deps = PipelineDeps(extract=fake, transcribe=lambda data, mime: preauth, invoke_adjudicator=lambda messages: {})
         response = run_adjudication_pipeline(claim, uploads, deps=deps).response
         self.assertEqual(response.decision, Decision.PARTIALLY_APPROVE, response.reasoning)
 

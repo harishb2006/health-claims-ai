@@ -1,3 +1,5 @@
+"""Reading documents (text, PDF, scans) and indexing policy clauses into Qdrant."""
+
 import io
 import math
 import unittest
@@ -16,12 +18,14 @@ ROOT = Path(__file__).resolve().parents[1] / "knowledge_base"
 
 def native_pdf():
     stream = b"BT /F1 12 Tf 10 60 Td (Synthetic invoice) Tj ET"
-    objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
-               b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources "
-               b"<< /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-               f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream"]
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources "
+        b"<< /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream",
+    ]
     data = bytearray(b"%PDF-1.4\n")
     offsets = [0]
     for i, obj in enumerate(objects, 1):
@@ -48,37 +52,51 @@ def image_fixture(fmt, pages=1):
 
 class IngestionTests(unittest.TestCase):
     def test_native_sources(self):
-        for data, filename, mime in [(b"Synthetic invoice", "bill.txt", "text/plain"),
-                                     (native_pdf(), "bill.pdf", "application/pdf")]:
-            result, = extract_document(io.BytesIO(data), filename, mime)
+        for data, filename, mime in [
+            (b"Synthetic invoice", "bill.txt", "text/plain"),
+            (native_pdf(), "bill.pdf", "application/pdf"),
+        ]:
+            (result,) = extract_document(io.BytesIO(data), filename, mime)
             self.assertEqual((result.text, result.page, result.uncertain), ("Synthetic invoice", 1, False))
 
     def test_visual_sources(self):
-        for fmt, name, mime in [("JPEG", "bill.jpg", "image/jpeg"), ("PNG", "bill.png", "image/png"),
-                                ("PDF", "bill.pdf", "application/pdf")]:
+        for fmt, name, mime in [
+            ("JPEG", "bill.jpg", "image/jpeg"),
+            ("PNG", "bill.png", "image/png"),
+            ("PDF", "bill.pdf", "application/pdf"),
+        ]:
             data = image_fixture(fmt)
             model = Mock(return_value="Synthetic invoice")
-            result, = extract_document(io.BytesIO(data), name, mime, model)
+            (result,) = extract_document(io.BytesIO(data), name, mime, model)
             self.assertEqual(result.text, "Synthetic invoice")
             self.assertTrue(result.uncertain)
             model.assert_called_once()
             self.assertEqual(extract_document(io.BytesIO(data), name, mime)[0].text, "")
 
     def test_invalid_uploads(self):
-        for data, name, mime in [(b"", "a.txt", "text/plain"), (b"x" * (MAX_BYTES + 1), "a.txt", "text/plain"),
-                                 (b"fake", "a.pdf", "application/pdf"), (b"%PDF-broken", "a.pdf", "application/pdf"),
-                                 (b"fake", "a.png", "image/png"), (image_fixture("JPEG"), "a.png", "image/png"),
-                                 (b"x", "a.jpg", "text/plain"), (b"x\x00", "a.txt", "text/plain"),
-                                 (image_fixture("PDF", MAX_PAGES + 1), "a.pdf", "application/pdf")]:
+        for data, name, mime in [
+            (b"", "a.txt", "text/plain"),
+            (b"x" * (MAX_BYTES + 1), "a.txt", "text/plain"),
+            (b"fake", "a.pdf", "application/pdf"),
+            (b"%PDF-broken", "a.pdf", "application/pdf"),
+            (b"fake", "a.png", "image/png"),
+            (image_fixture("JPEG"), "a.png", "image/png"),
+            (b"x", "a.jpg", "text/plain"),
+            (b"x\x00", "a.txt", "text/plain"),
+            (image_fixture("PDF", MAX_PAGES + 1), "a.pdf", "application/pdf"),
+        ]:
             with self.subTest(name=name, size=len(data)), self.assertRaises(ValueError):
                 extract_document(io.BytesIO(data), name, mime)
 
     def test_idempotent_local_index(self):
         with closing(QdrantClient(":memory:")) as client:
+
             def embed(texts):
                 return [[1.0, 0.5] for _ in texts]
+
             def snapshot():
                 return {p.id: p.payload for p in client.scroll("kb", limit=100)[0]}
+
             self.assertEqual(index_policies(client, "kb", ROOT, embed, 2), 28)
             first = snapshot()
             index_policies(client, "kb", ROOT, embed, 2)

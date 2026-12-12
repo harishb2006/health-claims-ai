@@ -4,6 +4,7 @@ Completeness, consistency, how certain the sources were, and how well the policy
 Then the audit_concerns factor: each concern the Decision Review Agent can quote from the claim
 takes 10% off (at most 30%). It can only lower the score. It never changes a decision.
 """
+
 from collections.abc import Sequence
 from typing import Literal
 
@@ -34,6 +35,7 @@ def _completeness(intake, rules, decision, missing_count) -> float:
 
 
 def _policy_support(decision, citations, corroborated, explanation_source, downgraded) -> float:
+    """How well verified policy clauses back the decision."""
     if not citations:
         return 0.0
     if downgraded:
@@ -47,15 +49,14 @@ def _policy_support(decision, citations, corroborated, explanation_source, downg
 
 
 def _basis(components: ConfidenceComponents, factors: list[str]) -> str:
+    """The one-line explanation of the score."""
     return (
         "Heuristic confidence (not a calibrated probability): "
         f"completeness={components.completeness:.2f} (w=0.30), "
         f"consistency={components.consistency:.2f} (w=0.25), "
         f"source_certainty={components.certainty:.2f} (w=0.20), "
         f"policy_support={components.policy_support:.2f} (w=0.25), "
-        f"audit_concerns factor={components.audit_concerns:.2f}; "
-        + ", ".join(factors)
-        + "."
+        f"audit_concerns factor={components.audit_concerns:.2f}; " + ", ".join(factors) + "."
     )
 
 
@@ -85,8 +86,7 @@ def score_confidence(
         "completeness": _completeness(intake, rules, decision, len(missing)),
         "consistency": max(0.0, 1.0 - 0.35 * len(signals) - (0.40 if downgraded else 0.0)),
         "certainty": confirmed / total if total else 0.0,
-        "policy_support": _policy_support(decision, verified_citations, corroborated,
-                                          explanation_source, downgraded),
+        "policy_support": _policy_support(decision, verified_citations, corroborated, explanation_source, downgraded),
     }
     weighted = sum(COMPONENT_WEIGHTS[name] * value for name, value in values.items())
     multiplier = 0.35 if downgraded else 0.65 if decision == Decision.NEEDS_MORE_INFORMATION else 0.95
@@ -108,6 +108,7 @@ def score_confidence(
     if decision == Decision.NEEDS_MORE_INFORMATION and not verified_citations:
         factors.append("citations_unavailable_for_unresolved_policy=true")
 
-    components = ConfidenceComponents(**{name: round(value, 2) for name, value in values.items()},
-                                      audit_concerns=round(audit_factor, 2))
+    components = ConfidenceComponents(
+        **{name: round(value, 2) for name, value in values.items()}, audit_concerns=round(audit_factor, 2)
+    )
     return ConfidenceAssessment(score=score, basis=_basis(components, factors), components=components)

@@ -4,6 +4,7 @@ One model call picks which rule explanations justify the outcome and lists any c
 the claim. It cannot change the decision or the amounts. If it fails, the plain explanation selector is
 used and nothing is audited.
 """
+
 from ...services.llm.decision_review import review_decision
 from ...services.llm.explainer import AdjudicationError, adjudicate
 from ...services.rules.engine import FINANCIAL_KINDS, rule_ids_of_kind
@@ -23,15 +24,20 @@ def _draft_and_concerns(state, deps) -> tuple:
         return adjudicate(intake, rules, hits, invoke=deps.invoke_adjudicator, **plain), [], None, None
     text = claim_evidence(state["claim"], intake, state.get("pages", {}))
     try:
-        draft, concerns, explanation = review_decision(
-            intake, rules, hits, text, invoke=deps.review_decision, **plain)
+        draft, concerns, explanation = review_decision(intake, rules, hits, text, invoke=deps.review_decision, **plain)
         return draft, concerns, explanation, None
     except AdjudicationError:
         draft = adjudicate(intake, rules, hits, invoke=deps.invoke_adjudicator, **plain)
-        return draft, [], None, "The review agent failed; the plain explanation selector was used and nothing was audited."
+        return (
+            draft,
+            [],
+            None,
+            "The review agent failed; the plain explanation selector was used and nothing was audited.",
+        )
 
 
 def run(state, deps):
+    """Explain the decision and record any audit concerns."""
     draft, concerns, explanation, note = _draft_and_concerns(state, deps)
     details = [draft.reasoning]
     details += [f'Audit concern: {c.concern} (quoted: "{c.quote}")' for c in concerns]
@@ -43,5 +49,7 @@ def run(state, deps):
         status, summary = "flagged", f"Explained; {len(concerns)} audit concern(s) lower the confidence."
     else:
         status, summary = "passed", "Explanation grounded in the applied policy rules."
-    return ({"draft": draft, "audit_concerns": concerns},
-            result(KEY, LABEL, status, summary, details, draft.policy_citations, explanation))
+    return (
+        {"draft": draft, "audit_concerns": concerns},
+        result(KEY, LABEL, status, summary, details, draft.policy_citations, explanation),
+    )

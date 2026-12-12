@@ -1,3 +1,5 @@
+"""Basic contracts: settings, schemas and the health check."""
+
 import json
 import os
 import unittest
@@ -8,24 +10,34 @@ from unittest.mock import patch
 from pydantic import ValidationError
 
 from backend.app.core.config import Settings
-from backend.app.schemas import (
-    AdjudicationResponse, ClaimIntake, Decision, PolicyClause,
-)
 from backend.app.main import app
+from backend.app.schemas import (
+    AdjudicationResponse,
+    ClaimIntake,
+    Decision,
+    PolicyClause,
+)
 
 
 class FoundationTests(unittest.TestCase):
     def setUp(self):
         self.response = dict(
-            claim_id="C1", decision="Approve", reasoning="Clause A covers the service.",
+            claim_id="C1",
+            decision="Approve",
+            reasoning="Clause A covers the service.",
             policy_citations=[dict(policy_id="P1", policy_version="v1", clause_id="A", page=1)],
-            approved_amount="101.10", confidence_score=0.9, claimed_amount="101.10",
-            currency="INR", confidence_basis="Policy match", review_required=False,
+            approved_amount="101.10",
+            confidence_score=0.9,
+            claimed_amount="101.10",
+            currency="INR",
+            confidence_basis="Policy match",
+            review_required=False,
         )
 
     def test_intake_round_trip(self):
         claim = ClaimIntake(
-            claim_id="C1", entities=dict(service_start="2026-01-01", billed_amount="101.10"),
+            claim_id="C1",
+            entities=dict(service_start="2026-01-01", billed_amount="101.10"),
             documents=[dict(document_id="D1")],
         )
         self.assertEqual(claim.entities.service_start, date(2026, 1, 1))
@@ -37,10 +49,17 @@ class FoundationTests(unittest.TestCase):
         claim = ClaimIntake(claim_id="C1")
         self.assertIsNone(claim.documents)
         self.assertIsNone(claim.entities)
-        result = AdjudicationResponse(**(self.response | dict(
-            decision="Needs More Information", approved_amount=None,
-            confidence_score=None, policy_citations=None,
-        )))
+        result = AdjudicationResponse(
+            **(
+                self.response
+                | dict(
+                    decision="Needs More Information",
+                    approved_amount=None,
+                    confidence_score=None,
+                    policy_citations=None,
+                )
+            )
+        )
         self.assertIsNone(result.approved_amount)
 
     def test_supported_outcomes(self):
@@ -49,13 +68,16 @@ class FoundationTests(unittest.TestCase):
         amounts = dict(zip(outcomes, ["101.10", "50", "0", None], strict=True))
         for outcome in outcomes:
             with self.subTest(outcome=outcome):
-                result = AdjudicationResponse(**(self.response | dict(decision=outcome, approved_amount=amounts[outcome])))
+                result = AdjudicationResponse(
+                    **(self.response | dict(decision=outcome, approved_amount=amounts[outcome]))
+                )
                 self.assertEqual(result.decision.value, outcome)
 
     def test_nested_response(self):
         clause = PolicyClause(policy_id="P1", policy_version="v1", clause_id="A", text="Covered service")
         result = AdjudicationResponse(
-            **self.response, financial_breakdown=dict(copay_amount="0.10"),
+            **self.response,
+            financial_breakdown=dict(copay_amount="0.10"),
             evidence=[dict(evidence_id="E1", excerpt=clause.text, source_document_id="P1")],
             rule_results=[dict(rule_id="R1", result="pass", explanation="Service matches")],
             fraud_signals=[dict(code="duplicate", description="Repeated reference")],
@@ -66,7 +88,9 @@ class FoundationTests(unittest.TestCase):
 
     def test_invalid_intake(self):
         for changes in [
-            dict(claim_id=" "), dict(unknown=True), dict(entities=dict(billed_amount="-1")),
+            dict(claim_id=" "),
+            dict(unknown=True),
+            dict(entities=dict(billed_amount="-1")),
             dict(entities=dict(service_start="2026-02-30")),
             dict(entities=dict(service_start="2026-01-02", service_end="2026-01-01")),
             dict(documents=[dict(file_name="orphan.pdf")]),
@@ -76,10 +100,14 @@ class FoundationTests(unittest.TestCase):
 
     def test_invalid_response(self):
         for changes in [
-            dict(decision="Reject"), dict(decision="Needs More Information"),
+            dict(decision="Reject"),
+            dict(decision="Needs More Information"),
             dict(policy_citations=[dict(policy_id="P", policy_version="1", clause_id="A")]),
-            dict(decision="Pending"), dict(reasoning=" "), dict(confidence_score=1.01),
-            dict(approved_amount="-1"), dict(policy_citations=[dict(policy_id="P1")]),
+            dict(decision="Pending"),
+            dict(reasoning=" "),
+            dict(confidence_score=1.01),
+            dict(approved_amount="-1"),
+            dict(policy_citations=[dict(policy_id="P1")]),
             dict(financial_breakdown=dict(copay_amount="NaN")),
         ]:
             with self.subTest(changes=changes), self.assertRaises(ValidationError):
@@ -105,6 +133,7 @@ class FoundationTests(unittest.TestCase):
 
     def test_validation_error_omits_input_from_response_and_log(self):
         import asyncio
+
         from fastapi import Request
         from fastapi.exceptions import RequestValidationError
 

@@ -5,6 +5,7 @@ Qdrant index allows one process. Run from the project root:
     backend/venv/bin/python -m evaluation.evaluate             # all cases, writes results.json
     backend/venv/bin/python -m evaluation.evaluate C01-...     # selected cases, prints only
 """
+
 import json
 import mimetypes
 import sys
@@ -29,6 +30,7 @@ PAID = {"Approve", "Partially Approve"}
 
 
 def same_money(actual, expected) -> bool:
+    """Compare two amounts as numbers, not text."""
     if actual is None or expected is None:
         return actual is expected
     return Decimal(actual) == Decimal(expected)
@@ -103,12 +105,18 @@ def compute_metrics(records: list[dict]) -> dict:
 def submit(client: TestClient, folder: Path):
     """POST the bundle's form and documents exactly as the UI does."""
     claim = json.loads((folder / "form.json").read_text())
-    files = [("files", (doc["file_name"], (folder / doc["file_name"]).read_bytes(),
-                        mimetypes.guess_type(doc["file_name"])[0])) for doc in claim["documents"]]
+    files = [
+        (
+            "files",
+            (doc["file_name"], (folder / doc["file_name"]).read_bytes(), mimetypes.guess_type(doc["file_name"])[0]),
+        )
+        for doc in claim["documents"]
+    ]
     return client.post("/api/v1/claims/adjudicate", data={"claim": json.dumps(claim)}, files=files)
 
 
 def run(only: list[str]) -> dict:
+    """Submit every sample claim and score the answers."""
     expected = {row["claim_id"]: row for row in json.loads((EVAL_DIR / "expected_results.json").read_text())["cases"]}
     settings = Settings()
     folders = [f for f in sorted((EVAL_DIR / "claims").iterdir()) if f.is_dir() and (not only or f.name in only)]
@@ -128,11 +136,22 @@ def run(only: list[str]) -> dict:
                 reply = submit(client, folder)
             seconds = round(time.perf_counter() - started, 1)
             body = reply.json() if reply.status_code == 200 else None
-            records.append({"claim_id": folder.name, "status_code": reply.status_code, "duration_seconds": seconds, "retries": retries,
-                            "expected": expected[folder.name], "error": None if body else reply.text, "response": body})
+            records.append(
+                {
+                    "claim_id": folder.name,
+                    "status_code": reply.status_code,
+                    "duration_seconds": seconds,
+                    "retries": retries,
+                    "expected": expected[folder.name],
+                    "error": None if body else reply.text,
+                    "response": body,
+                }
+            )
             outcome = f"{body['decision']} {body['approved_amount']}" if body else reply.text
-            print(f"{folder.name:36} {seconds:5}s  expected {expected[folder.name]['expected_decision']} / got {outcome}",
-                  flush=True)
+            print(
+                f"{folder.name:36} {seconds:5}s  expected {expected[folder.name]['expected_decision']} / got {outcome}",
+                flush=True,
+            )
     return {
         "executed_at_utc": datetime.now(timezone.utc).isoformat(),
         "configuration": {
@@ -151,6 +170,8 @@ if __name__ == "__main__":
     if not sys.argv[1:]:
         (EVAL_DIR / "results.json").write_text(json.dumps(report, indent=2) + "\n")
     m = report["metrics"]
-    print(f"decisions {m['decision_correct_count']}/{m['total_claims']}, amounts "
-          f"{m['determinable_correct_count']}/{m['determinable_total_count']}, citations valid "
-          f"{m['valid_citations_count']}/{m['total_citations_count']}, errors {m['error_runs']}")
+    print(
+        f"decisions {m['decision_correct_count']}/{m['total_claims']}, amounts "
+        f"{m['determinable_correct_count']}/{m['determinable_total_count']}, citations valid "
+        f"{m['valid_citations_count']}/{m['total_citations_count']}, errors {m['error_runs']}"
+    )

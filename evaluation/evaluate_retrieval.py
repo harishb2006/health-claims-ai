@@ -6,6 +6,7 @@ Uses the live embedding model and the local index (CLAIMS_QDRANT_PATH, or backen
 Stop the API first: the local index allows one process. Run from the project root:
     backend/venv/bin/python -m evaluation.evaluate_retrieval
 """
+
 import json
 from collections import Counter
 from pathlib import Path
@@ -23,17 +24,20 @@ DEPTH = 20  # candidates per method; enough to find where the expected clause ra
 
 def rankings(client, collection, embed, query: str) -> dict[str, list[str]]:
     """Clause IDs in rank order for dense, BM25 and their fusion (no score thresholds, to compare fairly)."""
-    scope = models.Filter(must=[
-        models.FieldCondition(key="policy_id", match=models.MatchValue(value=POLICY[0])),
-        models.FieldCondition(key="policy_version", match=models.MatchValue(value=POLICY[1])),
-        models.FieldCondition(key="binding", match=models.MatchValue(value=True)),
-    ])
+    scope = models.Filter(
+        must=[
+            models.FieldCondition(key="policy_id", match=models.MatchValue(value=POLICY[0])),
+            models.FieldCondition(key="policy_version", match=models.MatchValue(value=POLICY[1])),
+            models.FieldCondition(key="binding", match=models.MatchValue(value=True)),
+        ]
+    )
     indices = sorted({term_index(term) for term in term_counts(query)})
     sparse = models.SparseVector(indices=indices, values=[1.0] * len(indices))
     found = {}
     for name, vector in (("dense", embed([query])[0]), ("bm25", sparse)):
-        points = client.query_points(collection, query=vector, using=name, query_filter=scope,
-                                     limit=DEPTH, with_payload=True).points
+        points = client.query_points(
+            collection, query=vector, using=name, query_filter=scope, limit=DEPTH, with_payload=True
+        ).points
         found[name] = [p.payload["record_id"] for p in points]
     fused = Counter()
     for ranked in found.values():
@@ -55,6 +59,7 @@ def score(cases, ranked_lists, k=3) -> dict:
 
 
 def main():
+    """Measure how often each search method finds the right clause."""
     cases = json.loads((EVAL_DIR / "retrieval_cases.json").read_text())["cases"]
     settings = Settings()
     path = settings.qdrant_path or str(EVAL_DIR.parent / "backend" / ".qdrant")

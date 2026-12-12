@@ -4,6 +4,7 @@ It gets one tool, search_policy, which only searches the claim's own policy. Aft
 it submits a verdict per exclusion clause, each with a quote from the claim. The verdicts are checked by
 screen_exclusions, so an unsearched clause or an invented quote is dropped. It can never reject a claim.
 """
+
 from collections.abc import Callable
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -27,19 +28,41 @@ INSTRUCTIONS = (
 
 
 def _tool(name: str, description: str, properties: dict) -> dict:
-    return {"type": "function", "function": {"name": name, "description": description, "parameters": {
-        "type": "object", "properties": properties, "required": list(properties)}}}
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {"type": "object", "properties": properties, "required": list(properties)},
+        },
+    }
 
 
 TOOLS = [
-    _tool("search_policy", "Search this claim's policy wording. Returns matching clauses.",
-          {"query": {"type": "string", "description": "What to look for, e.g. 'dental treatment'"}}),
-    _tool("submit_verdicts", "Submit one verdict per exclusion clause. Call this once, last.", {
-        "verdicts": {"type": "array", "items": {"type": "object", "properties": {
-            "clause_id": {"type": "string"},
-            "verdict": {"type": "string", "enum": ["applies", "unclear", "not_applicable"]},
-            "claim_quote": {"type": "string"}}, "required": ["clause_id", "verdict", "claim_quote"]}},
-        "explanation": {"type": "string", "description": "What you searched and found, in plain words"}}),
+    _tool(
+        "search_policy",
+        "Search this claim's policy wording. Returns matching clauses.",
+        {"query": {"type": "string", "description": "What to look for, e.g. 'dental treatment'"}},
+    ),
+    _tool(
+        "submit_verdicts",
+        "Submit one verdict per exclusion clause. Call this once, last.",
+        {
+            "verdicts": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "clause_id": {"type": "string"},
+                        "verdict": {"type": "string", "enum": ["applies", "unclear", "not_applicable"]},
+                        "claim_quote": {"type": "string"},
+                    },
+                    "required": ["clause_id", "verdict", "claim_quote"],
+                },
+            },
+            "explanation": {"type": "string", "description": "What you searched and found, in plain words"},
+        },
+    ),
 ]
 
 
@@ -52,6 +75,7 @@ def live_policy_agent(settings: Settings) -> Callable:
     model = None
 
     def invoke(messages):
+        """Call the model, creating it on first use."""
         nonlocal model
         if model is None:
             model = chat_model(settings).bind_tools(TOOLS)
@@ -64,15 +88,21 @@ def _listing(clauses: list[RankedEvidence]) -> str:
     return "\n".join(f"{hit.record_id} {hit.section or ''}: {hit.excerpt}" for hit in clauses) or "Nothing found."
 
 
-def run_policy_agent(claim_text: str, first_hits: list[RankedEvidence], exclusion_ids: set[str], *,
-                     search: Callable[[str], list[RankedEvidence]],
-                     invoke: Callable) -> tuple[list[ExclusionVerdict], list[tuple[str, list[RankedEvidence]]],
-                                                str | None]:
+def run_policy_agent(
+    claim_text: str,
+    first_hits: list[RankedEvidence],
+    exclusion_ids: set[str],
+    *,
+    search: Callable[[str], list[RankedEvidence]],
+    invoke: Callable,
+) -> tuple[list[ExclusionVerdict], list[tuple[str, list[RankedEvidence]]], str | None]:
     """Return the checked verdicts, the agent's own searches as (query, hits) pairs, and its explanation."""
     searches = []
     seen = {hit.record_id: hit for hit in first_hits}
-    messages = [SystemMessage(INSTRUCTIONS),
-                HumanMessage(f"Claim:\n{claim_text}\n\nFirst search found:\n{_listing(first_hits)}")]
+    messages = [
+        SystemMessage(INSTRUCTIONS),
+        HumanMessage(f"Claim:\n{claim_text}\n\nFirst search found:\n{_listing(first_hits)}"),
+    ]
     for _ in range(MAX_TURNS):
         reply = invoke(messages)
         if not isinstance(reply, AIMessage) or not reply.tool_calls:

@@ -2,6 +2,7 @@
 
 Labels match the UI: Final itemised bill, Discharge summary, Pre-authorisation.
 """
+
 from ...schemas import DocumentType, ModuleResult
 
 DOCUMENT_LABELS = {
@@ -13,6 +14,7 @@ DOCUMENT_LABELS = {
 
 
 def document_label(claim, document_id: str) -> str:
+    """The name the user sees for a document, such as "Final itemised bill"."""
     for doc in claim.documents or []:
         if doc.document_id == document_id and doc.document_type:
             return DOCUMENT_LABELS.get(doc.document_type, doc.document_type)
@@ -20,6 +22,13 @@ def document_label(claim, document_id: str) -> str:
 
 
 def result(key, label, status, summary, details=(), citations=(), ai_explanation=None) -> ModuleResult:
-    return ModuleResult(module_id=key, name=label, status=status, summary=summary,
-                        details=list(details), citations=list(citations),
-                        ai_explanation=ai_explanation)
+    """Build the status row one module adds to the response."""
+    return ModuleResult(
+        module_id=key,
+        name=label,
+        status=status,
+        summary=summary,
+        details=list(details),
+        citations=list(citations),
+        ai_explanation=ai_explanation,
+    )

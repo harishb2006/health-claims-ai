@@ -11,11 +11,11 @@ already paid this year 0, currency INR.
 
 | Case | What it tests | Fields to type |
 |---|---|---|
-| C01 | Emergency treatment inside the limits | Asha Rao; Emergency; Wound suturing; Forearm laceration; discharge 2026-03-10; claimed 8000 |
+| C01 | Emergency treatment inside the limits, **all three documents are images** | Asha Rao; Emergency; Wound suturing; Forearm laceration; discharge 2026-03-10; claimed 8000 |
 | C02 | Non-medical items and the per-claim cap, PDF bill | Vikram Shah; Appendectomy; Acute appendicitis; claimed 40000 |
 | C03 | Deductible and co-pay, scanned-image bill | Meena Iyer; Intravenous fluid therapy; Dengue fever; claimed 10000 |
-| C04 | Remaining annual limit | Rahul Nair; Ureteroscopy; Kidney stone; already paid 90000; claimed 20000 |
-| C05 | Cosmetic exclusion | Neha Gupta; Rhinoplasty; Cosmetic concern; elective cosmetic Yes; claimed 40000 |
+| C04 | Remaining annual limit, **all three documents are images** | Rahul Nair; Ureteroscopy; Kidney stone; already paid 90000; claimed 20000 |
+| C05 | Cosmetic exclusion, **all three documents are images** | Neha Gupta; Rhinoplasty; Cosmetic concern; elective cosmetic Yes; claimed 40000 |
 | C06 | Waiting period | Sanjay Kumar; Cholecystectomy; Gallstones; enrolled 2026-02-20; admission 2026-03-01; discharge 2026-03-03; claimed 28000 |
 | C07 | Missing discharge summary (two documents only) | Farah Khan; Intravenous fluid therapy; Acute gastroenteritis; claimed 7000 |
 | C08 | Unreadable (blank) scanned bill | Deepak Verma; Oxygen therapy; Pneumonia; claimed 12000 |

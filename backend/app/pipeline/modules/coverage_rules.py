@@ -2,6 +2,7 @@
 
 Deterministic Python over the knowledge-base rules; no model is involved.
 """
+
 from ...services.rules.engine import FINANCIAL_KINDS, evaluate_rules, rule_ids_of_kind
 from .base import result
 
@@ -10,9 +11,11 @@ LABEL = "Coverage & Exclusion Rules"
 
 
 def run(state, deps):
+    """Apply the eligibility, coverage, exclusion and waiting period rules."""
     intake = state["intake"]
-    rules = evaluate_rules(intake, knowledge_base=deps.knowledge_base,
-                           possible_exclusions=state.get("possible_exclusions", ()))
+    rules = evaluate_rules(
+        intake, knowledge_base=deps.knowledge_base, possible_exclusions=state.get("possible_exclusions", ())
+    )
     financial = rule_ids_of_kind(deps.knowledge_base, intake, FINANCIAL_KINDS)
     checks = [rule for rule in rules.rule_results if rule.rule_id not in financial]
     details = [f"{rule.result.upper()}: {rule.explanation}" for rule in checks]

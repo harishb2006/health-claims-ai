@@ -3,6 +3,7 @@
 "Label: value" lines are read directly; other text goes to the model. Every fact must
 quote its source, and a document calling itself an estimate is not used as the final bill.
 """
+
 import re
 from collections.abc import Callable, Mapping, Sequence
 
@@ -13,10 +14,9 @@ from ...core.config import Settings
 from ...schemas import ClaimIntake, DocumentType, MissingInformation
 from ...schemas.claim import FactEvidence, IntakeAssessment, ModelExtraction, QuotedFact
 from ..documents.bill_parser import parse_line_items
-from .model import chat_model
-from ..rules.facts import MONEY_FIELDS, assess
 from ..documents.reader import MAX_CHARS, MAX_CLAIM_PAGES, PageText
-
+from ..rules.facts import MONEY_FIELDS, assess
+from .model import chat_model
 
 # Small models sometimes copy a currency-qualified total into a single field.
 # Capture only tokens present in that value and retain the complete source excerpt.
@@ -43,6 +43,7 @@ def _normalize_ws(text: str) -> str:
 
 
 def _quote_matches(value: str, excerpt: str, source_text: str) -> bool:
+    """True if the model's quote really is in the source text."""
     if excerpt in source_text and value in excerpt:
         return True
     norm_source = _normalize_ws(source_text)
@@ -52,6 +53,7 @@ def _quote_matches(value: str, excerpt: str, source_text: str) -> bool:
 
 
 def _chunk_text(text: str, max_chars: int = CHUNK_CHARS, overlap: int = CHUNK_OVERLAP) -> list[str]:
+    """Split very long text, preferring line breaks."""
     if len(text) <= max_chars:
         return [text]
     chunks: list[str] = []
@@ -77,17 +79,33 @@ def _chunk_text(text: str, max_chars: int = CHUNK_CHARS, overlap: int = CHUNK_OV
 # A labelled claim-level amount is distinct from an item price or prior payment.
 # Keep the exact original line as evidence, including duplicate/conflicting fields.
 BILL_LABELS = {
-    "policy id": "policy_id", "policy version": "policy_version", "member id": "member_id",
-    "service date": "service_start", "service start": "service_start", "service end": "service_end",
-    "admission date": "service_start", "date of admission": "service_start",
-    "discharge date": "service_end", "date of discharge": "service_end",
-    "patient name": "patient_name", "hospital": "provider",
-    "approved amount": "preauth_amount", "estimated amount": "preauth_amount",
-    "pre-authorised amount": "preauth_amount", "pre-authorized amount": "preauth_amount",
-    "enrolled on": "enrolled_on", "active member": "active_member", "elective cosmetic": "elective_cosmetic",
-    "service category": "claim_type", "procedure": "procedure", "claim type": "claim_type",
-    "diagnosis": "diagnosis", "currency": "currency", "grand total": "billed_amount",
-    "total billed amount": "billed_amount", "billed amount": "billed_amount",
+    "policy id": "policy_id",
+    "policy version": "policy_version",
+    "member id": "member_id",
+    "service date": "service_start",
+    "service start": "service_start",
+    "service end": "service_end",
+    "admission date": "service_start",
+    "date of admission": "service_start",
+    "discharge date": "service_end",
+    "date of discharge": "service_end",
+    "patient name": "patient_name",
+    "hospital": "provider",
+    "approved amount": "preauth_amount",
+    "estimated amount": "preauth_amount",
+    "pre-authorised amount": "preauth_amount",
+    "pre-authorized amount": "preauth_amount",
+    "enrolled on": "enrolled_on",
+    "active member": "active_member",
+    "elective cosmetic": "elective_cosmetic",
+    "service category": "claim_type",
+    "procedure": "procedure",
+    "claim type": "claim_type",
+    "diagnosis": "diagnosis",
+    "currency": "currency",
+    "grand total": "billed_amount",
+    "total billed amount": "billed_amount",
+    "billed amount": "billed_amount",
     "prior annual payments": "prior_annual_payments",
 }
 
@@ -111,8 +129,16 @@ def _bill_segments(text):
         # A complex or qualified statement still needs contextual interpretation.
         if field in MONEY_FIELDS:
             scalar = re.fullmatch(NUMBER_TOKEN, value) or QUALIFIED_TOTAL.fullmatch(value)
-        elif field in {"procedure", "claim_type", "diagnosis", "patient_name", "provider",
-                       "service_start", "service_end", "enrolled_on"}:
+        elif field in {
+            "procedure",
+            "claim_type",
+            "diagnosis",
+            "patient_name",
+            "provider",
+            "service_start",
+            "service_end",
+            "enrolled_on",
+        }:
             scalar = re.fullmatch(r"[\w][\w .,'/-]{0,79}", value)
         else:
             scalar = re.fullmatch(r"[\w./-]+", value)
@@ -149,6 +175,7 @@ def model_extractor(settings: Settings) -> Callable:
     model = chat_model(settings).with_structured_output(ModelExtraction, method="json_schema")
 
     def invoke(text: str):
+        """Ask the model for facts, keeping only those it quoted correctly."""
         messages = [("system", INSTRUCTIONS), ("human", text)]
         error: Exception | None = None
         for attempt in range(2):
@@ -182,15 +209,19 @@ def _field_for_document(document_type, field: str) -> str | None:
 
 
 def _form_evidence(claim: ClaimIntake) -> list[FactEvidence]:
+    """The form fields, recorded as facts."""
     if not claim.entities:
         return []
     facts = claim.entities.model_dump(mode="json", exclude_none=True)
-    return [FactEvidence(field=field, value=str(item), source="form", uncertain=False)
-            for field, value in facts.items()
-            for item in (value if isinstance(value, list) else [value])]
+    return [
+        FactEvidence(field=field, value=str(item), source="form", uncertain=False)
+        for field, value in facts.items()
+        for item in (value if isinstance(value, list) else [value])
+    ]
 
 
 def _check_input(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]]) -> None:
+    """Reject unknown documents and oversized claims."""
     ids = [doc.document_id for doc in claim.documents or []]
     if len(set(ids)) != len(ids) or set(pages) - set(ids):
         raise ValueError("Extracted pages must reference unique declared document IDs")
@@ -215,8 +246,11 @@ def _readable_sources(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]
         if not doc_pages:
             ask("Please supply the declared document or its text.")
         if doc.document_type == DocumentType.FINAL_BILL and any(ESTIMATE_ONLY.search(p.text) for p in doc_pages):
-            ask("The document uploaded as the final bill says it is only an estimate. "
-                "Please provide the final itemised bill.", "final_bill_document")
+            ask(
+                "The document uploaded as the final bill says it is only an estimate. "
+                "Please provide the final itemised bill.",
+                "final_bill_document",
+            )
             continue  # never read a quote's amounts as the billed expense
         readable = [page for page in doc_pages if page.text.strip()]
         if readable:
@@ -230,9 +264,12 @@ def _readable_sources(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]
 
 def _bill_line_names(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]]) -> set[tuple[str, str]]:
     """(document, item name) for each final-bill line; the bill parser owns these, not the model."""
-    return {(doc.document_id, item.description.casefold())
-            for doc in claim.documents or [] if doc.document_type == DocumentType.FINAL_BILL
-            for item in parse_line_items(pages.get(doc.document_id, ()))}
+    return {
+        (doc.document_id, item.description.casefold())
+        for doc in claim.documents or []
+        if doc.document_type == DocumentType.FINAL_BILL
+        for item in parse_line_items(pages.get(doc.document_id, ()))
+    }
 
 
 class _Reader:
@@ -283,8 +320,15 @@ def _split_currency(item: FactEvidence) -> list[FactEvidence]:
     return [FactEvidence(**(item.model_dump() | {"field": "currency", "value": currency})), amount]
 
 
-def _source_facts(reader: _Reader, source: str, doc_id: str | None, pages: Sequence[PageText],
-                  document_type, billed_lines: set, seen: set) -> list[FactEvidence]:
+def _source_facts(
+    reader: _Reader,
+    source: str,
+    doc_id: str | None,
+    pages: Sequence[PageText],
+    document_type,
+    billed_lines: set,
+    seen: set,
+) -> list[FactEvidence]:
     """All usable facts from one source, each tied to the page that holds its quote."""
     evidence = []
     text = "\n".join(page.text for page in pages)
@@ -295,23 +339,27 @@ def _source_facts(reader: _Reader, source: str, doc_id: str | None, pages: Seque
                 raise ExtractionError("Extraction returned a fact without a matching source quote")
             page = next((p for p in pages if _normalize_ws(fact.excerpt) in _normalize_ws(p.text)), pages[0])
             number = page.page if source == "document" else None
-            key = (source, doc_id, number, fact.field.value,
-                   _normalize_ws(fact.value), _normalize_ws(fact.excerpt))
+            key = (source, doc_id, number, fact.field.value, _normalize_ws(fact.value), _normalize_ws(fact.excerpt))
             if key in seen:
                 continue
             seen.add(key)
             field = _field_for_document(document_type, fact.field.value)
             if field is None or _is_bill_line(field, fact, doc_id, billed_lines) or (from_model and field in stated):
                 continue
-            item = FactEvidence(**(fact.model_dump(exclude={"uncertain"}) | {"field": field}),
-                                source=source, document_id=doc_id, page=number,
-                                uncertain=page.uncertain or fact.uncertain)
+            item = FactEvidence(
+                **(fact.model_dump(exclude={"uncertain"}) | {"field": field}),
+                source=source,
+                document_id=doc_id,
+                page=number,
+                uncertain=page.uncertain or fact.uncertain,
+            )
             evidence += _split_currency(item)
     return evidence
 
 
-def extract_claim(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | None = None,
-                  *, extract: Callable | None = None) -> IntakeAssessment:
+def extract_claim(
+    claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | None = None, *, extract: Callable | None = None
+) -> IntakeAssessment:
     """Gather facts from the form, description and document pages, then reconcile them."""
     pages = pages or {}
     _check_input(claim, pages)
@@ -323,8 +371,7 @@ def extract_claim(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | 
     seen: set = set()
     for source, doc_id, source_pages in sources:
         try:
-            evidence += _source_facts(reader, source, doc_id, source_pages,
-                                      types.get(doc_id), billed_lines, seen)
+            evidence += _source_facts(reader, source, doc_id, source_pages, types.get(doc_id), billed_lines, seen)
         except ExtractionError:
             raise
         except ValidationError as exc:

@@ -2,6 +2,7 @@
 
 Each record gets a meaning vector and a BM25 word vector. IDs are stable, so indexing twice is safe.
 """
+
 import hashlib
 import json
 import math
@@ -16,6 +17,7 @@ from qdrant_client import models
 
 def load_records(root: Path):
     """Every clause in the manifest (binding) and every historical example (not binding)."""
+
     def read(path):
         return json.loads((root / path).read_text(encoding="utf-8"))
 
@@ -24,17 +26,33 @@ def load_records(root: Path):
     for entry in manifest["policies"]:
         policy = read(entry["document"])
         for clause in policy["clauses"]:
-            records.append({**clause, "record_id": clause["clause_id"],
-                            "policy_id": policy["policy_id"], "policy_version": policy["policy_version"],
-                            "source_type": policy["source_type"], "source_file": entry["document"],
-                            "source_url": policy.get("url"), "binding": True})
+            records.append(
+                {
+                    **clause,
+                    "record_id": clause["clause_id"],
+                    "policy_id": policy["policy_id"],
+                    "policy_version": policy["policy_version"],
+                    "source_type": policy["source_type"],
+                    "source_file": entry["document"],
+                    "source_url": policy.get("url"),
+                    "binding": True,
+                }
+            )
     history_path = manifest["historical_context"]["file"]
     history = read(history_path)
     for example in history["examples"]:
-        records.append({**example, "record_id": example["example_id"],
-                        "policy_id": history["policy_id"], "policy_version": history["policy_version"],
-                        "source_type": history["source_type"], "source_file": history_path,
-                        "binding": False, "text": json.dumps(example, ensure_ascii=False)})
+        records.append(
+            {
+                **example,
+                "record_id": example["example_id"],
+                "policy_id": history["policy_id"],
+                "policy_version": history["policy_version"],
+                "source_type": history["source_type"],
+                "source_file": history_path,
+                "binding": False,
+                "text": json.dumps(example, ensure_ascii=False),
+            }
+        )
     return records
 
 
@@ -67,21 +85,27 @@ def _ensure_collection(client, collection, dimensions) -> None:
         client.create_collection(
             collection,
             vectors_config={"dense": models.VectorParams(size=dimensions, distance=models.Distance.COSINE)},
-            sparse_vectors_config={"bm25": models.SparseVectorParams()})
+            sparse_vectors_config={"bm25": models.SparseVectorParams()},
+        )
     params = client.get_collection(collection).config.params
-    if (not isinstance(params.vectors, dict) or "dense" not in params.vectors
-            or params.vectors["dense"].size != dimensions
-            or params.vectors["dense"].distance != models.Distance.COSINE
-            or "bm25" not in (params.sparse_vectors or {})):
+    if (
+        not isinstance(params.vectors, dict)
+        or "dense" not in params.vectors
+        or params.vectors["dense"].size != dimensions
+        or params.vectors["dense"].distance != models.Distance.COSINE
+        or "bm25" not in (params.sparse_vectors or {})
+    ):
         raise ValueError("Incompatible collection vector configuration")
 
 
 def _point(record, sparse, dense, dimensions) -> models.PointStruct:
+    """Build one search record with both its meaning and keyword vectors."""
     if len(dense) != dimensions or not all(map(math.isfinite, dense)) or not any(dense):
         raise ValueError("Invalid dense embedding")
     identity = [record[k] for k in ("policy_id", "policy_version", "source_type", "record_id")]
-    return models.PointStruct(id=str(uuid5(NAMESPACE_URL, json.dumps(identity))),
-                              payload=record, vector={"dense": dense, "bm25": sparse})
+    return models.PointStruct(
+        id=str(uuid5(NAMESPACE_URL, json.dumps(identity))), payload=record, vector={"dense": dense, "bm25": sparse}
+    )
 
 
 def index_policies(client, collection, root, embed, dimensions) -> int:
@@ -91,7 +115,9 @@ def index_policies(client, collection, root, embed, dimensions) -> int:
     sparse_vectors = bm25_vectors([record["text"] for record in records])
     for batch in batched(zip(records, sparse_vectors, strict=True), 16):
         dense_vectors = embed([record["text"] for record, _ in batch])
-        points = [_point(record, sparse, dense, dimensions)
-                  for (record, sparse), dense in zip(batch, dense_vectors, strict=True)]
+        points = [
+            _point(record, sparse, dense, dimensions)
+            for (record, sparse), dense in zip(batch, dense_vectors, strict=True)
+        ]
         client.upsert(collection, points=points, wait=True)
     return len(records)

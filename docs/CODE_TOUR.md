@@ -82,7 +82,7 @@ The one sentence to remember: **the model reads and explains; plain Python decid
 | `backend/tests/test_extraction.py` | Fact extraction |
 | `backend/tests/test_foundation.py` | Schemas and config |
 | `backend/tests/test_history.py` | Saved claims |
-| `backend/tests/test_ingestion.py` | Reading documents |
+| `backend/tests/test_ingestion.py` | Reading documents and building the search index |
 | `backend/tests/test_normalize.py` | Date and amount formats |
 | `backend/tests/test_policies.py` | Policy endpoints |
 | `backend/tests/test_retrieval.py` | Search and fusion |

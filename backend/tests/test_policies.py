@@ -1,12 +1,19 @@
+"""The policy catalog and policy search endpoints."""
+
 import json
 import unittest
 from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from backend.app.schemas import Decision, PolicyClause
 
-CORE_EXAMPLES = {"HIST-01", "HIST-02", "HIST-03", "HIST-04"}  # rule-engine fixtures; later examples are advisory narratives
+CORE_EXAMPLES = {
+    "HIST-01",
+    "HIST-02",
+    "HIST-03",
+    "HIST-04",
+}  # rule-engine fixtures; later examples are advisory narratives
 
 
 ROOT = Path(__file__).resolve().parents[1] / "knowledge_base"
@@ -32,16 +39,24 @@ class KnowledgeBaseTests(unittest.TestCase):
             self.assertEqual(policy["source_type"], entry["source_type"])
             clauses = set()
             for clause in policy["clauses"]:
-                parsed = PolicyClause(policy_id=identity[0], policy_version=identity[1],
-                                      clause_id=clause["clause_id"], text=clause["text"])
+                parsed = PolicyClause(
+                    policy_id=identity[0],
+                    policy_version=identity[1],
+                    clause_id=clause["clause_id"],
+                    text=clause["text"],
+                )
                 self.assertTrue(clause["section"])
                 self.assertNotIn(parsed.clause_id, clauses)
                 clauses.add(parsed.clause_id)
             rule_ids = [r["rule_id"] for r in rules["rules"]]
             self.assertEqual(len(rule_ids), len(set(rule_ids)))
             linked = {r["clause_id"] for r in rules["rules"]}
-            linked |= {item["clause_id"] for r in rules["rules"] if r["kind"] == "listed_exclusions"
-                       for item in r["parameters"]["exclusions"]}
+            linked |= {
+                item["clause_id"]
+                for r in rules["rules"]
+                if r["kind"] == "listed_exclusions"
+                for item in r["parameters"]["exclusions"]
+            }
             self.assertEqual(linked, clauses)
             files.update([entry["document"], entry["rules"]])
         self.assertEqual(files, {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*.json")})
@@ -79,11 +94,14 @@ class KnowledgeBaseTests(unittest.TestCase):
         for key in ("effective_from", "effective_through"):
             self.assertEqual(date.fromisoformat(policy[key]), date.fromisoformat(terms["eligibility"][key]))
         self.assertEqual(terms["exclusion"]["overrides"], "coverage")
-        self.assertEqual(terms["decision"]["payment_order"],
-                         ["deductible", "copay", "per_claim_cap", "remaining_annual_cap"])
+        self.assertEqual(
+            terms["decision"]["payment_order"], ["deductible", "copay", "per_claim_cap", "remaining_annual_cap"]
+        )
         for example in read("historical_examples/demo-care.json")["examples"]:
-            if example["example_id"] not in CORE_EXAMPLES or \
-                    example["expected"]["decision"] not in (Decision.APPROVE, Decision.PARTIALLY_APPROVE):
+            if example["example_id"] not in CORE_EXAMPLES or example["expected"]["decision"] not in (
+                Decision.APPROVE,
+                Decision.PARTIALLY_APPROVE,
+            ):
                 continue
             facts = example["facts"]
             service = facts["service"]
@@ -93,7 +111,8 @@ class KnowledgeBaseTests(unittest.TestCase):
             limits = terms["limits"]
             base = Decimal(facts["billed_amount"]) - Decimal(share["deductible"][service])
             copay = (base * Decimal(share["copay_fraction"][service])).quantize(
-                Decimal(share["minor_unit"]), rounding=ROUND_HALF_UP)
+                Decimal(share["minor_unit"]), rounding=ROUND_HALF_UP
+            )
             remaining = Decimal(limits["annual_per_member"]) - Decimal(facts["prior_annual_payments"])
             payable = min(base - copay, remaining, Decimal(limits["per_claim"][service]))
             self.assertEqual(payable, Decimal(example["expected"]["approved_amount"]))

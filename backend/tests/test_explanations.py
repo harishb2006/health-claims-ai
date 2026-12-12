@@ -1,4 +1,5 @@
 """An agent's explanation is display text: kept when it matches the claim, hidden when it invents."""
+
 import unittest
 
 from backend.app.services.llm.explanation import checked_explanation

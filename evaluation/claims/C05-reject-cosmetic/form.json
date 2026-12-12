@@ -21,17 +21,17 @@
     {
       "document_id": "final_bill",
       "document_type": "final_bill",
-      "file_name": "final_bill.txt"
+      "file_name": "final_bill.png"
     },
     {
       "document_id": "discharge_summary",
       "document_type": "discharge_summary",
-      "file_name": "discharge_summary.txt"
+      "file_name": "discharge_summary.png"
     },
     {
       "document_id": "preauth",
       "document_type": "preauth",
-      "file_name": "preauth.txt"
+      "file_name": "preauth.png"
     }
   ]
 }

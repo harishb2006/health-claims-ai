@@ -4,6 +4,7 @@ The explanation part (which rules justify the outcome) is checked by explainer.a
 before. The audit part lists concerns a reviewer should look at; each must quote the claim word for word
 or it is dropped. Concerns only lower the confidence score. Neither part can change decision or money.
 """
+
 from collections.abc import Callable, Collection, Sequence
 
 from ...core.config import Settings
@@ -40,6 +41,7 @@ def live_decision_review(settings: Settings) -> Callable:
     model = None
 
     def invoke(messages):
+        """Call the model, creating it on first use."""
         nonlocal model
         if model is None:
             model = chat_model(settings).with_structured_output(DecisionReview, method="json_schema")
@@ -60,26 +62,38 @@ def _at_most_four(answer: DecisionReview, rules: RuleAssessment) -> dict:
     return {**selection, "rationale_rule_ids": kept, "cited_clause_ids": list(clauses)}
 
 
-def review_decision(intake: IntakeAssessment, rules: RuleAssessment, hits: Sequence[RankedEvidence],
-                    claim_text: str, *, invoke: Callable,
-                    amount_rule_ids: Collection[str] = (),
-                    ) -> tuple[AdjudicationDraft, list[AuditConcern], str | None]:
+def review_decision(
+    intake: IntakeAssessment,
+    rules: RuleAssessment,
+    hits: Sequence[RankedEvidence],
+    claim_text: str,
+    *,
+    invoke: Callable,
+    amount_rule_ids: Collection[str] = (),
+) -> tuple[AdjudicationDraft, list[AuditConcern], str | None]:
     """Return the checked draft, the audit concerns quoted from the claim, and the agent's explanation."""
     concerns: list[AuditConcern] = []
     said: list[str] = []
 
     def ask(messages):
+        """Send the explanation prompt with the audit instructions added."""
         answer = DecisionReview.model_validate(invoke([*messages, ("human", AUDIT_INSTRUCTIONS + claim_text)]))
         concerns[:] = answer.concerns
         said[:] = [answer.explanation]
         return _at_most_four(answer, rules)
 
     draft = adjudicate(intake, rules, hits, invoke=ask, amount_rule_ids=amount_rule_ids)
-    verified = [c for c in concerns if c.quote.strip() and _quote_matches(c.quote, c.quote, claim_text)
-                and not _is_preauth_amount(c.quote)]
+    verified = [
+        c
+        for c in concerns
+        if c.quote.strip() and _quote_matches(c.quote, c.quote, claim_text) and not _is_preauth_amount(c.quote)
+    ]
     # A dropped concern means the explanation may describe something we rejected.
     if not said or len(verified) != len(concerns):
         return draft, verified[:MAX_CONCERNS], None
-    sources = [claim_text, *(f"{r.explanation} {[c.excerpt for c in r.policy_citations or []]}"
-                             for r in rules.rule_results), *(str(v) for v in (rules.approved_amount,))]
+    sources = [
+        claim_text,
+        *(f"{r.explanation} {[c.excerpt for c in r.policy_citations or []]}" for r in rules.rule_results),
+        *(str(v) for v in (rules.approved_amount,)),
+    ]
     return draft, verified[:MAX_CONCERNS], checked_explanation(said[0], *sources)

@@ -2,6 +2,7 @@
 
 Inputs only: expected and actual results live outside these folders and are never served.
 """
+
 import json
 from pathlib import Path
 
@@ -24,6 +25,7 @@ def _file_names(form: dict) -> list[str]:
 
 @router.get("")
 def list_samples() -> list[dict]:
+    """The synthetic sample cases offered on the New Claim page."""
     return [
         {
             "case": name,
@@ -38,6 +40,7 @@ def list_samples() -> list[dict]:
 @router.get("/{case}/{file_name}")
 def read_sample_file(case: str, file_name: str) -> FileResponse:
     # Both names must match the allow-list, so no path built from user input can escape.
+    """One input file of a sample case (never its expected result)."""
     form = _cases().get(case)
     if form is None or file_name not in ["form.json", *_file_names(form)]:
         raise HTTPException(status_code=404, detail="Sample file not found.")

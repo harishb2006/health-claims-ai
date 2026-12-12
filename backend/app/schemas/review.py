@@ -2,6 +2,7 @@
 
 Every finding and concern must quote the claim; neither agent sets a decision or an amount.
 """
+
 from typing import Literal
 
 from . import Decision, Schema, Text
@@ -12,6 +13,7 @@ class ConsistencyFinding(Schema):
     quotes: list[Text]
 
 
+# The model's view of one bill line.
 class ItemLabel(Schema):
     description: Text
     label: Literal["medical", "non_medical", "unclear"]

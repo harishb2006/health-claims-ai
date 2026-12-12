@@ -2,6 +2,7 @@
 
 The order of MODULES is the order of adjudication and the order of rows on the claim screen.
 """
+
 from . import (
     coverage_rules,
     digitisation,
