@@ -1,3 +1,5 @@
+"""Saving, listing, reading and deleting claims."""
+
 import os
 import time
 import unittest
@@ -13,9 +15,9 @@ from backend.app.core.config import Settings
 from backend.app.main import create_app
 from backend.app.pipeline.adjudication import PIPELINE_STAGES, PipelineDeps
 from backend.app.schemas import ClaimIntake, Decision
-from backend.app.services.rules.facts import KB
 from backend.app.services.llm.extractor import extract_claim
 from backend.app.services.rules.engine import evaluate_rules
+from backend.app.services.rules.facts import KB
 from backend.tests.test_adjudicator import cases, selection
 
 
@@ -133,18 +135,25 @@ class HistoryApiTests(unittest.TestCase):
         with TestClient(self.app) as client:
             self.app.state.claim_records = self.collection
             self.app.state.pipeline_deps = PipelineDeps(
-                extract=lambda text: {"facts": []}, invoke_adjudicator=Mock(return_value={}), knowledge_base=KB)
+                extract=lambda text: {"facts": []}, invoke_adjudicator=Mock(return_value={}), knowledge_base=KB
+            )
             for intake, _, expected in cases():
                 with self.subTest(claim=intake.claim_id):
                     facts = intake.entities
-                    bill = (f"Policy ID: {facts.policy_id}\nProcedure: {facts.procedure}\n"
-                            f"Total billed amount: {facts.currency} {facts.billed_amount}\n"
-                            f"Service date: {facts.service_start.isoformat()}")
+                    bill = (
+                        f"Policy ID: {facts.policy_id}\nProcedure: {facts.procedure}\n"
+                        f"Total billed amount: {facts.currency} {facts.billed_amount}\n"
+                        f"Service date: {facts.service_start.isoformat()}"
+                    )
                     # The uploaded bill is the only source of the charge.
-                    claim = ClaimIntake(claim_id=intake.claim_id,
-                                        entities=facts.model_copy(update={"billed_amount": None}))
-                    response = client.post("/api/v1/claims", data={"claim": claim.model_dump_json()},
-                                           files={"files": ("bill.txt", bill, "text/plain")})
+                    claim = ClaimIntake(
+                        claim_id=intake.claim_id, entities=facts.model_copy(update={"billed_amount": None})
+                    )
+                    response = client.post(
+                        "/api/v1/claims",
+                        data={"claim": claim.model_dump_json()},
+                        files={"files": ("bill.txt", bill, "text/plain")},
+                    )
                     self.assertEqual(response.status_code, 201, response.text)
                     saved = _wait_for_terminal(client, response.json()["id"])
                     self.assertEqual(saved["decision"], expected["decision"])

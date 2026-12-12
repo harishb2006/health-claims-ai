@@ -1,3 +1,5 @@
+"""The sample cases offered to the UI."""
+
 import json
 import unittest
 

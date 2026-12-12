@@ -2,6 +2,7 @@
 
 Native text is read directly; scans and images go to the vision model and are marked uncertain.
 """
+
 import io
 
 from ...services.documents.reader import extract_document
@@ -12,12 +13,14 @@ LABEL = "Document Digitisation"
 
 
 def run(state, deps):
+    """Turn every uploaded file into page text; scans go to the vision model."""
     claim = state["claim"]
     pages = {doc_id: list(doc_pages) for doc_id, doc_pages in state.get("preextracted_pages", {}).items()}
     for upload in state.get("uploads", []):
         with io.BytesIO(upload.data) as stream:
             pages[upload.document_id] = extract_document(
-                stream, upload.filename, upload.mime_type, transcribe=deps.transcribe)
+                stream, upload.filename, upload.mime_type, transcribe=deps.transcribe
+            )
 
     details, unreadable, scanned = [], 0, 0
     for doc_id, doc_pages in pages.items():
@@ -26,8 +29,10 @@ def run(state, deps):
         unreadable += empty
         scanned += visual
         how = f"{visual} read by vision model" if visual else "native text"
-        details.append(f"{document_label(claim, doc_id)}: {len(doc_pages)} page(s), {how}"
-                       + (f", {empty} unreadable" if empty else ""))
+        details.append(
+            f"{document_label(claim, doc_id)}: {len(doc_pages)} page(s), {how}"
+            + (f", {empty} unreadable" if empty else "")
+        )
     if not pages:
         return {"pages": pages}, result(KEY, LABEL, "not_run", "No documents to read.")
     if unreadable:

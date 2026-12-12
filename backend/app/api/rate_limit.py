@@ -4,6 +4,7 @@ A submission must pass every limit: per user (the anonymous X-Client-Id the web 
 address, and for everyone together. A user can clear their id or fake an address, which is why the
 wider caps exist. Counts are kept in memory, which is enough for one free-tier instance.
 """
+
 import math
 import time
 from collections import deque
@@ -20,6 +21,7 @@ class RateLimiter:
     """At most `max_requests` per key in any `window_seconds`. 0 means no limit."""
 
     def __init__(self, max_requests: int, window_seconds: int, clock=time.monotonic):
+        """Keep the recent submission times for each caller."""
         self.max_requests = max_requests
         self.window = window_seconds
         self.clock = clock
@@ -43,6 +45,7 @@ class RateLimiter:
 
 
 def client_ip(request: Request, trust_forwarded_for: bool) -> str:
+    """The caller's address; the forwarded header is trusted only behind a known proxy."""
     forwarded = request.headers.get("x-forwarded-for", "")
     if trust_forwarded_for and forwarded:
         return forwarded.split(",")[0].strip()
@@ -50,23 +53,29 @@ def client_ip(request: Request, trust_forwarded_for: bool) -> str:
 
 
 def too_many(seconds: int) -> JSONResponse:
+    """A 429 reply that says when to try again."""
     if seconds < 120:
         wait = f"{seconds} seconds"
     elif seconds < 2 * 60 * 60:
         wait = f"{math.ceil(seconds / 60)} minutes"
     else:
         wait = f"{math.ceil(seconds / 3600)} hours"
-    return JSONResponse(status_code=429, headers={"Retry-After": str(seconds)},
-                        content={"detail": f"Too many claims submitted. Please try again in {wait}."})
+    return JSONResponse(
+        status_code=429,
+        headers={"Retry-After": str(seconds)},
+        content={"detail": f"Too many claims submitted. Please try again in {wait}."},
+    )
 
 
 def rate_limit_middleware(settings):
+    """Limit claim submissions per browser, per address and overall."""
     per_user = RateLimiter(settings.rate_limit_client_requests, settings.rate_limit_client_window_seconds)
     per_user_daily = RateLimiter(settings.rate_limit_client_daily, ONE_DAY)
     per_ip = RateLimiter(settings.rate_limit_requests, settings.rate_limit_window_seconds)
     everyone = RateLimiter(settings.rate_limit_requests * 2, settings.rate_limit_window_seconds)
 
     async def middleware(request: Request, call_next):
+        """Check the limits before the request reaches the route."""
         if (request.method, request.url.path.rstrip("/")) not in LIMITED_ROUTES:
             return await call_next(request)
 

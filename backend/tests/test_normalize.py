@@ -1,10 +1,11 @@
 """Formats seen on Indian claim documents: Rs amounts and day/month/year dates."""
+
 import unittest
 from datetime import date
 
-from backend.app.services.rules.facts import normalize
-from backend.app.services.rules.engine import _review_signals
 from backend.app.schemas.claim import FactEvidence
+from backend.app.services.rules.engine import _review_signals
+from backend.app.services.rules.facts import normalize
 
 
 class NormalizeTests(unittest.TestCase):
@@ -22,9 +23,17 @@ class NormalizeTests(unittest.TestCase):
             normalize("service_start", "03/04/2026")
 
     def test_scanned_patient_names_that_differ_are_flagged(self):
-        evidence = [FactEvidence(field="patient_name", value="Meera Nair", source="form", uncertain=False),
-                    FactEvidence(field="patient_name", value="Mamidi Rao", source="document",
-                                 document_id="preauth", page=1, uncertain=True)]
+        evidence = [
+            FactEvidence(field="patient_name", value="Meera Nair", source="form", uncertain=False),
+            FactEvidence(
+                field="patient_name",
+                value="Mamidi Rao",
+                source="document",
+                document_id="preauth",
+                page=1,
+                uncertain=True,
+            ),
+        ]
         self.assertIn("conflicting_patient_name", [s.code for s in _review_signals(evidence)])
 
 

@@ -2,6 +2,7 @@
 
 They touch no database or model, so they are safe for hosting health checks.
 """
+
 from typing import Literal
 
 from fastapi import APIRouter

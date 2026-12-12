@@ -1,3 +1,4 @@
+// Tests for money formatting and upload file checks.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

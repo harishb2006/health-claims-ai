@@ -1,4 +1,5 @@
 """Deployment settings: CORS origins from the environment and the claim submission limits."""
+
 import os
 import unittest
 from unittest import mock
@@ -16,8 +17,10 @@ class CorsSettingTests(unittest.TestCase):
             return Settings(_env_file=None).cors_origins
 
     def test_comma_separated_origins(self):
-        self.assertEqual(self.origins("https://claims.vercel.app/, http://localhost:5173"),
-                         ["https://claims.vercel.app", "http://localhost:5173"])
+        self.assertEqual(
+            self.origins("https://claims.vercel.app/, http://localhost:5173"),
+            ["https://claims.vercel.app", "http://localhost:5173"],
+        )
 
     def test_json_list_still_accepted(self):
         self.assertEqual(self.origins('["https://a.example"]'), ["https://a.example"])
@@ -31,8 +34,12 @@ class RateLimiterTests(unittest.TestCase):
     def test_faked_addresses_cannot_pass_the_overall_cap(self):
         app = create_app(Settings(_env_file=None, rate_limit_requests=1, trust_forwarded_for=True))
         with TestClient(app, raise_server_exceptions=False) as client:
-            codes = [client.post("/api/v1/claims/adjudicate", json={},
-                                 headers={"x-forwarded-for": f"10.0.0.{n}"}).status_code for n in range(3)]
+            codes = [
+                client.post(
+                    "/api/v1/claims/adjudicate", json={}, headers={"x-forwarded-for": f"10.0.0.{n}"}
+                ).status_code
+                for n in range(3)
+            ]
         self.assertEqual(codes[-1], 429)
 
     def submit(self, limiter, key):
@@ -59,9 +66,12 @@ class RateLimiterTests(unittest.TestCase):
 
     def codes(self, settings, client_ids):
         client = TestClient(create_app(settings))  # no lifespan: the limiter answers before any route runs
-        return [client.post("/api/v1/claims/adjudicate", json={},
-                            headers={"X-Client-Id": client_id} if client_id else {}).status_code
-                for client_id in client_ids]
+        return [
+            client.post(
+                "/api/v1/claims/adjudicate", json={}, headers={"X-Client-Id": client_id} if client_id else {}
+            ).status_code
+            for client_id in client_ids
+        ]
 
     def test_each_user_has_their_own_limit(self):
         settings = Settings(_env_file=None, rate_limit_client_requests=2)
@@ -85,8 +95,10 @@ class RateLimiterTests(unittest.TestCase):
         app = create_app(Settings(_env_file=None, rate_limit_client_requests=1))
         client = TestClient(app)
         origin = {"Origin": "http://localhost:5173"}
-        preflight = client.options("/api/v1/claims", headers=origin | {
-            "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-client-id"})
+        preflight = client.options(
+            "/api/v1/claims",
+            headers=origin | {"Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "x-client-id"},
+        )
         self.assertEqual(preflight.status_code, 200)
         headers = origin | {"X-Client-Id": "asha"}
         client.post("/api/v1/claims/adjudicate", json={}, headers=headers)

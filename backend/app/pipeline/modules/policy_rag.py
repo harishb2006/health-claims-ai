@@ -4,6 +4,7 @@ A first hybrid (dense + BM25) search always runs. Then the agent may search agai
 judges any specific-exclusion clause it saw. A clause that may apply becomes a question for a reviewer in
 the coverage rules; it can never reject a claim. Without the agent, one model call does the judging.
 """
+
 import json
 
 from ...schemas import ClaimIntake, DocumentType, ExtractedClaimEntities, FraudSignal
@@ -30,18 +31,28 @@ def _past_decision(hit) -> str:
 def _claim_text(claim, intake, pages) -> str:
     """Procedure, diagnosis and the discharge summary: what the claim says was treated."""
     facts = intake.entities
-    lines = [f"Procedure: {facts.procedure}" if facts.procedure else "",
-             f"Diagnosis: {facts.diagnosis}" if facts.diagnosis else ""]
-    summaries = {doc.document_id for doc in claim.documents or [] if doc.document_type == DocumentType.DISCHARGE_SUMMARY}
+    lines = [
+        f"Procedure: {facts.procedure}" if facts.procedure else "",
+        f"Diagnosis: {facts.diagnosis}" if facts.diagnosis else "",
+    ]
+    summaries = {
+        doc.document_id for doc in claim.documents or [] if doc.document_type == DocumentType.DISCHARGE_SUMMARY
+    }
     for doc_id in summaries:
         lines += [page.text for page in pages.get(doc_id, [])]
     return "\n".join(line for line in lines if line.strip())
 
 
 def _first_query(claim, intake, text) -> ClaimIntake:
+    """The baseline search uses the whole claim, so citations exist even if the agent fails."""
     narrative = "\n".join(part for part in (claim.narrative, text) if part)
-    return ClaimIntake(claim_id=claim.claim_id, submitted_on=claim.submitted_on,
-                       narrative=narrative or None, entities=intake.entities, documents=claim.documents)
+    return ClaimIntake(
+        claim_id=claim.claim_id,
+        submitted_on=claim.submitted_on,
+        narrative=narrative or None,
+        entities=intake.entities,
+        documents=claim.documents,
+    )
 
 
 def _retrieve(deps, intake, query: ClaimIntake) -> list:
@@ -50,6 +61,7 @@ def _retrieve(deps, intake, query: ClaimIntake) -> list:
 
 def _search_in_own_words(deps, intake):
     """The agent's search_policy tool: the same hybrid search, with the agent's wording."""
+
     def search(words: str) -> list:
         entities = ExtractedClaimEntities(policy_id=intake.entities.policy_id)
         return _retrieve(deps, intake, ClaimIntake(claim_id=intake.claim_id, narrative=words[:500], entities=entities))
@@ -59,12 +71,16 @@ def _search_in_own_words(deps, intake):
 
 def _search_lines(query: str, clauses: list) -> list[str]:
     """What a reader needs to see the search working: the query, each clause and its scores."""
+
     def score(value):
         return "-" if value is None else f"{value:.2f}"
 
     lines = [f'Searched: "{" ".join(query.split())[:160]}"']
-    lines += [f"{hit.record_id} {hit.section or ''} (meaning {score(hit.dense_score)}, keyword "
-              f"{score(hit.bm25_score)}, combined {hit.relevance_score:.3f}): {hit.excerpt}" for hit in clauses]
+    lines += [
+        f"{hit.record_id} {hit.section or ''} (meaning {score(hit.dense_score)}, keyword "
+        f"{score(hit.bm25_score)}, combined {hit.relevance_score:.3f}): {hit.excerpt}"
+        for hit in clauses
+    ]
     return lines
 
 
@@ -77,7 +93,8 @@ def _judge_exclusions(deps, intake, text, clauses) -> tuple[list, list, list[str
     if deps.policy_agent is not None:
         try:
             verdicts, searches, explanation = run_policy_agent(
-                text, clauses, exclusion_ids, invoke=deps.policy_agent, search=_search_in_own_words(deps, intake))
+                text, clauses, exclusion_ids, invoke=deps.policy_agent, search=_search_in_own_words(deps, intake)
+            )
             return verdicts, searches, explanation, notes
         except Exception:
             notes.append("The agent could not finish; one direct model call was used instead.")
@@ -87,7 +104,12 @@ def _judge_exclusions(deps, intake, text, clauses) -> tuple[list, list, list[str
     try:
         return screen_exclusions(text, exclusions, deps.screen_exclusions), [], None, notes
     except Exception:
-        return [], [], None, [*notes, "UNAVAILABLE: the exclusion check could not run; a person should check exclusions."]
+        return (
+            [],
+            [],
+            None,
+            [*notes, "UNAVAILABLE: the exclusion check could not run; a person should check exclusions."],
+        )
 
 
 def _skipped(reason: str):
@@ -95,6 +117,7 @@ def _skipped(reason: str):
 
 
 def run(state, deps):
+    """Search the policy, let the agent judge exclusions and report what it found."""
     claim, intake = state["claim"], state["intake"]
     policy_id, version = intake.entities.policy_id, intake.applicable_policy_version
     if not policy_id or not version:
@@ -115,15 +138,19 @@ def run(state, deps):
         details += _search_lines(query, found)
         hits.update((hit.record_id, hit) for hit in found if hit.record_id not in hits)
     details += [_past_decision(hit) for hit in examples]
-    details += [f"Exclusion verdict: {v.clause_id} {v.verdict.replace('_', ' ')}"
-                + (f' ("{v.claim_quote}")' if v.verdict != "not_applicable" else "") for v in verdicts]
+    details += [
+        f"Exclusion verdict: {v.clause_id} {v.verdict.replace('_', ' ')}"
+        + (f' ("{v.claim_quote}")' if v.verdict != "not_applicable" else "")
+        for v in verdicts
+    ]
     details += notes
 
     updates = {"hits": list(hits.values()), "possible_exclusions": verdicts}
     unavailable = any(note.startswith("UNAVAILABLE") for note in notes)
     if unavailable:
-        updates["agent_signals"] = [FraudSignal(code="exclusion_check_unavailable",
-                                                description="The policy exclusion check could not run.")]
+        updates["agent_signals"] = [
+            FraudSignal(code="exclusion_check_unavailable", description="The policy exclusion check could not run.")
+        ]
     flagged = [v.clause_id for v in verdicts if v.verdict != "not_applicable"]
     citations = [hit.citation for hit in hits.values() if hit.binding and hit.citation]
     if not citations:

@@ -1,3 +1,5 @@
+"""Hybrid search: ranking, fusion and keeping policies apart."""
+
 import os
 import unittest
 from pathlib import Path
@@ -7,19 +9,25 @@ from qdrant_client import QdrantClient, models
 
 from backend.app.schemas import ClaimIntake, ExtractedClaimEntities
 from backend.app.services.rag.indexer import index_policies
-from backend.app.services.rag.retriever import build_query, retrieve, RetrievalError
+from backend.app.services.rag.retriever import RetrievalError, build_query, retrieve
 
 KB = Path(__file__).resolve().parents[1] / "knowledge_base"
 # Each synthetic query has one expected source clause, fixed before execution.
-FIXTURES = [("covered categories emergency treatment", "DC-2"),
-            ("elective cosmetic", "DC-3"), ("elapsed calendar days enrollment", "DC-4"),
-            ("deductible copay paise", "DC-5")]
+FIXTURES = [
+    ("covered categories emergency treatment", "DC-2"),
+    ("elective cosmetic", "DC-3"),
+    ("elapsed calendar days enrollment", "DC-4"),
+    ("deductible copay paise", "DC-5"),
+]
 
 
 def embed(texts):
     # Deterministic stand-in only for the provider. Both Qdrant searches are real.
-    return [[float(word in text.lower()) for word in ("categories", "cosmetic", "elapsed", "copay", "elective")]
-            + [0.1, float("astronomy" in text.lower())] for text in texts]
+    return [
+        [float(word in text.lower()) for word in ("categories", "cosmetic", "elapsed", "copay", "elective")]
+        + [0.1, float("astronomy" in text.lower())]
+        for text in texts
+    ]
 
 
 class RetrievalTests(unittest.TestCase):
@@ -54,8 +62,14 @@ class RetrievalTests(unittest.TestCase):
         # Plant an identical cosmetic exclusion in a different policy version.
         points, _ = self.client.scroll("kb", limit=32, with_vectors=True)
         p = next(point for point in points if point.payload["record_id"] == "DC-3")
-        self.client.upsert("kb", [models.PointStruct(id=42, vector=p.vector,
-                           payload=p.payload | {"policy_id": "DEMO-CARE", "policy_version": "other"})])
+        self.client.upsert(
+            "kb",
+            [
+                models.PointStruct(
+                    id=42, vector=p.vector, payload=p.payload | {"policy_id": "DEMO-CARE", "policy_version": "other"}
+                )
+            ],
+        )
         hits = self.search("elective cosmetic")
         self.assertTrue(all(h.policy_version == "2026.1" and h.policy_id == "DEMO-CARE" for h in hits))
         examples = self.search("cosmetic", history=True)
@@ -66,13 +80,17 @@ class RetrievalTests(unittest.TestCase):
     def test_empty_and_weak(self):
         self.assertEqual(self.search("astronomy telescope"), [])
         unused = Mock()
-        self.assertEqual(retrieve(self.client, "kb", unused, ClaimIntake(claim_id="C"),
-                                  "DEMO-CARE", "2026.1"), [])
+        self.assertEqual(retrieve(self.client, "kb", unused, ClaimIntake(claim_id="C"), "DEMO-CARE", "2026.1"), [])
         unused.assert_not_called()
 
     def test_query_and_service_errors(self):
-        claim = ClaimIntake(claim_id="C1", narrative="inpatient", entities=ExtractedClaimEntities(
-            procedure="inpatient", symptoms=["pain"], policy_id="DEMO-CARE", member_id="private"))
+        claim = ClaimIntake(
+            claim_id="C1",
+            narrative="inpatient",
+            entities=ExtractedClaimEntities(
+                procedure="inpatient", symptoms=["pain"], policy_id="DEMO-CARE", member_id="private"
+            ),
+        )
         self.assertEqual(build_query(claim), "inpatient pain")
         with self.assertRaises(ValueError):
             retrieve(self.client, "kb", embed, claim, "OTHER", "1")
@@ -82,8 +100,7 @@ class RetrievalTests(unittest.TestCase):
             retrieve(self.client, "absent", embed, claim, "DEMO-CARE", "2026.1")
 
 
-@unittest.skipUnless(os.environ.get("CLAIMS_LIVE_RETRIEVAL") == "1",
-                     "opt-in live Gemini retrieval smoke test")
+@unittest.skipUnless(os.environ.get("CLAIMS_LIVE_RETRIEVAL") == "1", "opt-in live Gemini retrieval smoke test")
 class LiveRetrievalTest(unittest.TestCase):
     def test_indexed_policy_query(self):
         from backend.app.core.config import Settings

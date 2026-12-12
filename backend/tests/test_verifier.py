@@ -1,3 +1,5 @@
+"""Final verification: citations, amounts, consistency and confidence."""
+
 import os
 import shutil
 import tempfile
@@ -15,13 +17,13 @@ from backend.app.schemas import (
     PolicyCitation,
 )
 from backend.app.schemas.evidence import RankedEvidence
-from backend.app.services.llm.explainer import adjudicate
-from backend.app.services.rules.facts import KB
 from backend.app.services.documents.reader import PageText
+from backend.app.services.llm.explainer import adjudicate
 from backend.app.services.llm.extractor import extract_claim
 from backend.app.services.rag.indexer import index_policies
 from backend.app.services.rag.retriever import retrieve
 from backend.app.services.rules.engine import PolicyDataError, evaluate_rules
+from backend.app.services.rules.facts import KB
 from backend.app.services.rules.verifier import VerificationError, verify_adjudication
 from backend.tests.test_adjudicator import cases, retrieved_clause, selection
 from backend.tests.test_retrieval import embed
@@ -217,7 +219,10 @@ class VerifierTests(unittest.TestCase):
                 approve_intake,
                 approve_rules,
                 approve_draft.model_copy(
-                    update={"policy_citations": approve_draft.policy_citations + [dc2_citation], "rationale_rule_ids": ["DC-R5"]}
+                    update={
+                        "policy_citations": approve_draft.policy_citations + [dc2_citation],
+                        "rationale_rule_ids": ["DC-R5"],
+                    }
                 ),
             ),
             (
@@ -357,14 +362,18 @@ class VerifierTests(unittest.TestCase):
         nmi2_entities = intake_nmi1.entities.model_copy(update={"elective_cosmetic": None})
         intake_nmi2 = extract_claim(ClaimIntake(claim_id="nmi2", entities=nmi2_entities))
         rules_nmi2 = evaluate_rules(intake_nmi2)
-        draft_nmi2 = adjudicate(intake_nmi2, rules_nmi2, hits_nmi1, invoke=Mock(return_value=selection(rules_nmi2, "DC-R6")))
+        draft_nmi2 = adjudicate(
+            intake_nmi2, rules_nmi2, hits_nmi1, invoke=Mock(return_value=selection(rules_nmi2, "DC-R6"))
+        )
         res_nmi2 = verify_adjudication(intake_nmi2, rules_nmi2, draft_nmi2, hits_nmi1)
 
         # Conflicting billed amount decreases consistency and score.
         conflict_intake = extract_claim(
             ClaimIntake(claim_id="conflict-score", entities=intake_nmi1.entities, documents=[dict(document_id="inv")]),
             {"inv": [PageText(1, "Total 9999", "native", False)]},
-            extract=lambda _: {"facts": [dict(field="billed_amount", value="9999", excerpt="Total 9999", uncertain=False)]},
+            extract=lambda _: {
+                "facts": [dict(field="billed_amount", value="9999", excerpt="Total 9999", uncertain=False)]
+            },
         )
         conflict_rules = evaluate_rules(conflict_intake)
         conflict_draft = adjudicate(

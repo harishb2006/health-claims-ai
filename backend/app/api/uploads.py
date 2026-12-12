@@ -3,6 +3,7 @@
 Reads a JSON or multipart claim with bounded file uploads, pairs each file with its declared
 document, runs the pipeline under the local Qdrant lock, and maps failures to safe HTTP errors.
 """
+
 import logging
 from pathlib import Path
 
@@ -24,14 +25,28 @@ from ..services.rules.verifier import VerificationError
 
 logger = logging.getLogger(__name__)
 
-ADJUDICATE_OPENAPI_EXTRA = {"requestBody": {"required": True, "content": {
-    "application/json": {"schema": {"$ref": "#/components/schemas/ClaimIntake"}},
-    "multipart/form-data": {"schema": {"type": "object", "required": ["claim"], "properties": {
-        "claim": {"type": "string", "description": "JSON-encoded ClaimIntake payload."},
-        "files": {"type": "array", "items": {"type": "string", "format": "binary"},
-                  "description": "Optional supporting documents (TXT, PDF, JPEG, PNG)."},
-    }}},
-}}}
+ADJUDICATE_OPENAPI_EXTRA = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "application/json": {"schema": {"$ref": "#/components/schemas/ClaimIntake"}},
+            "multipart/form-data": {
+                "schema": {
+                    "type": "object",
+                    "required": ["claim"],
+                    "properties": {
+                        "claim": {"type": "string", "description": "JSON-encoded ClaimIntake payload."},
+                        "files": {
+                            "type": "array",
+                            "items": {"type": "string", "format": "binary"},
+                            "description": "Optional supporting documents (TXT, PDF, JPEG, PNG).",
+                        },
+                    },
+                }
+            },
+        },
+    }
+}
 
 
 def kb_path(request: Request) -> Path:
@@ -44,6 +59,7 @@ def settings_for(request: Request) -> Settings:
 
 
 def pipeline_deps(request: Request) -> PipelineDeps:
+    """The models and search the pipeline uses, set up at startup."""
     deps = getattr(request.app.state, "pipeline_deps", None)
     if deps is not None:
         return deps
@@ -59,6 +75,7 @@ def run_locked(lock, claim: ClaimIntake, uploads: list[UploadedDocument], deps: 
 
 
 async def read_bounded_upload(upload: UploadFile, *, max_bytes: int = MAX_BYTES) -> UploadedDocument:
+    """Read an uploaded file, stopping as soon as it is too large."""
     filename = Path(upload.filename or "document").name or "document"
     mime = (upload.content_type or "").partition(";")[0].strip().lower()
     too_big = f"Uploaded document exceeds the {max_bytes // 1024**2} MiB limit."
@@ -73,8 +90,9 @@ async def read_bounded_upload(upload: UploadFile, *, max_bytes: int = MAX_BYTES)
 
 
 def _attach(upload: UploadedDocument, document_id: str) -> UploadedDocument:
-    return UploadedDocument(document_id=document_id, filename=upload.filename,
-                            mime_type=upload.mime_type, data=upload.data)
+    return UploadedDocument(
+        document_id=document_id, filename=upload.filename, mime_type=upload.mime_type, data=upload.data
+    )
 
 
 def pair_uploads(claim: ClaimIntake, uploads: list[UploadedDocument]) -> tuple[ClaimIntake, list[UploadedDocument]]:
@@ -101,6 +119,7 @@ def pair_uploads(claim: ClaimIntake, uploads: list[UploadedDocument]) -> tuple[C
 
 
 def _parse_claim(raw: str | bytes) -> ClaimIntake:
+    """Turn the claim JSON into a validated ClaimIntake."""
     try:
         return ClaimIntake.model_validate_json(raw)
     except ValidationError as exc:
@@ -121,13 +140,15 @@ async def _read_uploads(items: list) -> list[UploadedDocument]:
 
 
 async def _parse_multipart(request: Request) -> tuple[ClaimIntake, list[UploadedDocument]]:
+    """Read the claim and its files from a form upload, checking every limit."""
     form = await request.form()
     items = [i for i in form.getlist("files") if isinstance(i, (UploadFile, StarletteUploadFile))]
     try:
         raw = form.get("claim")
         if not isinstance(raw, str) or not raw.strip():
             raise RequestValidationError(
-                [{"loc": ("body", "claim"), "msg": "Missing claim JSON", "type": "value_error"}])
+                [{"loc": ("body", "claim"), "msg": "Missing claim JSON", "type": "value_error"}]
+            )
         return _parse_claim(raw), await _read_uploads(items)
     finally:
         for item in items:
@@ -145,8 +166,9 @@ async def parse_adjudicate_request(request: Request) -> tuple[ClaimIntake, list[
     elif content_type == "multipart/form-data":
         claim, uploads = await _parse_multipart(request)
     else:
-        raise HTTPException(status_code=415,
-                            detail="Unsupported content type; use application/json or multipart/form-data.")
+        raise HTTPException(
+            status_code=415, detail="Unsupported content type; use application/json or multipart/form-data."
+        )
     return pair_uploads(claim, uploads)
 
 

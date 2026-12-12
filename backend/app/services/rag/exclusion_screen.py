@@ -5,6 +5,7 @@ uses different words ("root canal" for "dental treatment"). The model reads each
 the claim and quotes the claim text that made it think so. Only verified answers are kept, and
 the rule engine turns them into a question for a reviewer, never into a rejection.
 """
+
 from collections.abc import Callable, Sequence
 
 from langchain_core.exceptions import OutputParserException
@@ -37,6 +38,7 @@ def live_screen(settings: Settings) -> Callable:
     model = None
 
     def invoke(messages):
+        """Call the model, creating it on first use."""
         nonlocal model
         if model is None:
             model = chat_model(settings).with_structured_output(ExclusionScreen, method="json_schema")
@@ -52,8 +54,7 @@ def screen_exclusions(claim_text: str, clauses: Sequence[RankedEvidence], invoke
     if not allowed or not claim_text.strip():
         return []
     listing = "\n".join(f"{hit.record_id}: {hit.excerpt}" for hit in clauses)
-    messages = [("system", INSTRUCTIONS),
-                ("human", f"Exclusion clauses:\n{listing}\n\nClaim text:\n{claim_text}")]
+    messages = [("system", INSTRUCTIONS), ("human", f"Exclusion clauses:\n{listing}\n\nClaim text:\n{claim_text}")]
     for attempt in range(2):
         try:
             raw = invoke(messages)

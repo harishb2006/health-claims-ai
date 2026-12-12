@@ -2,6 +2,7 @@
 
 PipelineDeps lets tests swap the model, retriever and transcriber for fakes.
 """
+
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,12 +14,14 @@ from ..schemas.decision import AdjudicationDraft, VerificationResult
 from ..schemas.evidence import ExclusionVerdict, RankedEvidence
 from ..schemas.review import AuditConcern
 from ..schemas.rules import RuleAssessment
-from ..services.rules.facts import KB
 from ..services.documents.reader import PageText
+from ..services.rules.facts import KB
 
 
 @dataclass(frozen=True)
 class UploadedDocument:
+    """One uploaded file held in memory for this request only."""
+
     document_id: str
     filename: str
     mime_type: str
@@ -42,6 +45,8 @@ class PipelineDeps:
 
 
 class AdjudicationState(TypedDict, total=False):
+    """What the pipeline steps pass to each other."""
+
     claim: ClaimIntake
     uploads: list[UploadedDocument]
     preextracted_pages: dict[str, list[PageText]]

@@ -3,6 +3,7 @@
 The model only chooses and orders them. Its answer is checked, and if it stays wrong the rules' own
 wording is used instead. Amounts and source text never come from the model.
 """
+
 import json
 from collections.abc import Callable, Collection, Sequence
 
@@ -37,11 +38,13 @@ INSTRUCTIONS = (
 
 
 def _binding_citations(intake, rules, hits):
+    """The policy clauses that may be quoted, rejecting any from another policy."""
     policy_id = intake.entities.policy_id
     version = intake.applicable_policy_version or intake.entities.policy_version
     citations = {}
 
     def register(citation: PolicyCitation):
+        """Add one clause, checking it belongs to the selected policy."""
         if (citation.policy_id, citation.policy_version) != (policy_id, version):
             raise AdjudicationError("Citation outside selected policy scope")
         previous = citations.setdefault(citation.clause_id, citation)
@@ -57,26 +60,40 @@ def _binding_citations(intake, rules, hits):
         if hit.source_type == "synthetic_historical_example":
             if hit.binding or hit.citation:
                 raise AdjudicationError("Historical examples cannot supply binding citations")
-        elif (not hit.binding or hit.citation is None or hit.citation.clause_id != hit.record_id
-              or hit.citation.excerpt != hit.excerpt):
+        elif (
+            not hit.binding
+            or hit.citation is None
+            or hit.citation.clause_id != hit.record_id
+            or hit.citation.excerpt != hit.excerpt
+        ):
             raise AdjudicationError("Retrieved clause has inconsistent provenance")
         else:
             register(hit.citation)
     return citations
 
 
-def _messages(intake: IntakeAssessment, rules: RuleAssessment, hits: Sequence[RankedEvidence],
-              missing: set[str]) -> list:
-    options = [{"rule_id": r.rule_id, "finding": r.result, "reason": r.explanation,
-                "clause_ids": [c.clause_id for c in r.policy_citations or []]} for r in rules.rule_results]
+def _messages(
+    intake: IntakeAssessment, rules: RuleAssessment, hits: Sequence[RankedEvidence], missing: set[str]
+) -> list:
+    """The prompt: the rule results, facts and clauses as JSON."""
+    options = [
+        {
+            "rule_id": r.rule_id,
+            "finding": r.result,
+            "reason": r.explanation,
+            "clause_ids": [c.clause_id for c in r.policy_citations or []],
+        }
+        for r in rules.rule_results
+    ]
     context = {
         "suggested_decision": rules.decision.value,
         "select_rationale_from": options,
         "unresolved_fields": sorted(missing),
         "facts": intake.entities.model_dump(mode="json", exclude_none=True, exclude={"member_id"}),
         "rules": rules.model_dump(mode="json", exclude={"rule_results"}),
-        "mandatory_clause_wording": {c.clause_id: c.excerpt
-                                     for r in rules.rule_results for c in r.policy_citations or []},
+        "mandatory_clause_wording": {
+            c.clause_id: c.excerpt for r in rules.rule_results for c in r.policy_citations or []
+        },
         "retrieved_clauses": [h.model_dump(mode="json") for h in hits if h.binding],
         "advisory_examples": [h.excerpt for h in hits if not h.binding],
     }
@@ -87,8 +104,11 @@ def _live_model(rule_ids, clause_ids, missing) -> Callable:
     """The real model, with its answer limited to the ids that exist for this claim."""
     try:
         schema = ExplanationSelection.model_json_schema()
-        for field, allowed in (("rationale_rule_ids", rule_ids), ("cited_clause_ids", clause_ids),
-                               ("unresolved_fields", missing)):
+        for field, allowed in (
+            ("rationale_rule_ids", rule_ids),
+            ("cited_clause_ids", clause_ids),
+            ("unresolved_fields", missing),
+        ):
             prop = schema["properties"][field]
             if allowed:
                 prop["items"]["enum"] = sorted(allowed)
@@ -103,8 +123,11 @@ def _live_model(rule_ids, clause_ids, missing) -> Callable:
 
 def _check_selection(raw, rules: RuleAssessment, missing: set[str]) -> tuple[list[str], list[str]]:
     """Return (rule ids, clause ids) from a valid answer, or raise ValueError saying what is wrong."""
-    selection = (ExplanationSelection.model_validate_json(raw) if isinstance(raw, (str, bytes))
-                 else ExplanationSelection.model_validate(raw))
+    selection = (
+        ExplanationSelection.model_validate_json(raw)
+        if isinstance(raw, (str, bytes))
+        else ExplanationSelection.model_validate(raw)
+    )
     by_id = {r.rule_id: r for r in rules.rule_results}
     failed = {r.rule_id for r in rules.rule_results if r.result == "fail"}
     selected = list(dict.fromkeys(selection.rationale_rule_ids))
@@ -141,11 +164,20 @@ def _ask_model(invoke: Callable, messages: list, rules: RuleAssessment, missing:
     return [r.rule_id for r in rules.rule_results], list(dict.fromkeys(every_clause)), reason
 
 
-def adjudicate(intake: IntakeAssessment, rules: RuleAssessment, hits: Sequence[RankedEvidence] = (),
-               *, invoke: Callable | None = None, amount_rule_ids: Collection[str] = ()) -> AdjudicationDraft:
+def adjudicate(
+    intake: IntakeAssessment,
+    rules: RuleAssessment,
+    hits: Sequence[RankedEvidence] = (),
+    *,
+    invoke: Callable | None = None,
+    amount_rule_ids: Collection[str] = (),
+) -> AdjudicationDraft:
     """Build the draft: the rules' numbers, explained with the rule texts the model picked."""
-    if (intake.claim_id != rules.claim_id or rules.claimed_amount != intake.entities.billed_amount
-            or rules.currency != intake.entities.currency):
+    if (
+        intake.claim_id != rules.claim_id
+        or rules.claimed_amount != intake.entities.billed_amount
+        or rules.currency != intake.entities.currency
+    ):
         raise AdjudicationError("Intake and rule assessment do not match")
     citations = _binding_citations(intake, rules, hits)
     by_id = {r.rule_id: r for r in rules.rule_results}
@@ -166,8 +198,11 @@ def adjudicate(intake: IntakeAssessment, rules: RuleAssessment, hits: Sequence[R
         sentences.extend(by_id[k].explanation for k in selected)
     if missing:
         sentences.extend(m.reason for m in rules.missing_information)
-    return AdjudicationDraft(**rules.model_dump(exclude={"reasoning"}),
-                             reasoning=" ".join(dict.fromkeys(sentences)),
-                             policy_citations=[citations[k] for k in cited],
-                             rationale_rule_ids=selected, fallback_reason=fallback,
-                             explanation_source="rule_fallback" if fallback else "model_selection")
+    return AdjudicationDraft(
+        **rules.model_dump(exclude={"reasoning"}),
+        reasoning=" ".join(dict.fromkeys(sentences)),
+        policy_citations=[citations[k] for k in cited],
+        rationale_rule_ids=selected,
+        fallback_reason=fallback,
+        explanation_source="rule_fallback" if fallback else "model_selection",
+    )

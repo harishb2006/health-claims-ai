@@ -2,6 +2,7 @@
 
 Secrets (API keys, the MongoDB URI) are SecretStr values and are never printed or logged.
 """
+
 import json
 from pathlib import Path
 from typing import Annotated, Literal
@@ -13,6 +14,8 @@ LOCAL_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173", "http://local
 
 
 class Settings(BaseSettings):
+    """Every setting, read from CLAIMS_* environment variables or backend/.env."""
+
     model_config = SettingsConfigDict(
         env_prefix="CLAIMS_",
         env_file=Path(__file__).resolve().parents[2] / ".env",
@@ -54,6 +57,7 @@ class Settings(BaseSettings):
     @field_validator("cors_origins", mode="before")
     @classmethod
     def split_origins(cls, value):
+        """Allow the CORS origins to be written as a comma-separated list."""
         if isinstance(value, str):
             text = value.strip()
             if text.startswith("["):  # the older JSON-list form still works

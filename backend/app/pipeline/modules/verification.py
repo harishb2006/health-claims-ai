@@ -2,6 +2,7 @@
 
 If anything fails the check, the claim is downgraded to Needs More Information for review.
 """
+
 from ...services.rules.verifier import verify_adjudication
 from .base import result
 
@@ -10,9 +11,15 @@ LABEL = "Decision Verification"
 
 
 def run(state, deps):
-    verification = verify_adjudication(state["intake"], state["rules"], state["draft"], state.get("hits", ()),
-                                       knowledge_base=deps.knowledge_base,
-                                       audit_concerns=len(state.get("audit_concerns", [])))
+    """Verify the draft, score confidence and produce the final response."""
+    verification = verify_adjudication(
+        state["intake"],
+        state["rules"],
+        state["draft"],
+        state.get("hits", ()),
+        knowledge_base=deps.knowledge_base,
+        audit_concerns=len(state.get("audit_concerns", [])),
+    )
     response = verification.response
     if verification.verified:
         status, summary = "passed", f"Decision verified: {response.decision.value}."

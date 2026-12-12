@@ -2,6 +2,7 @@
 
 Values that disagree or cannot be parsed become questions, never silent guesses.
 """
+
 import json
 import re
 from collections import defaultdict
@@ -10,7 +11,6 @@ from pathlib import Path
 
 from ...schemas import ExtractedClaimEntities, MissingInformation
 from ...schemas.claim import FactEvidence, IntakeAssessment
-
 
 KB = Path(__file__).resolve().parents[3] / "knowledge_base"
 LIST_FIELDS = {"symptoms", "policy_terms"}
@@ -75,8 +75,7 @@ def merge_values(field, values: dict) -> dict:
     """Drop a description that is only a shorter form of another one."""
     if field not in DESCRIPTIVE_FIELDS:
         return values
-    return {key: value for key, value in values.items()
-            if not any(key != other and key in other for other in values)}
+    return {key: value for key, value in values.items() if not any(key != other and key in other for other in values)}
 
 
 def executable_rules(policy_id, version, root: Path = KB) -> dict | None:
@@ -90,6 +89,7 @@ def executable_rules(policy_id, version, root: Path = KB) -> dict | None:
 
 
 def select_policy(facts, questions):
+    """The one policy version whose dates cover the treatment, if there is exactly one."""
     if not facts.policy_id:
         return None
     manifest = json.loads((KB / "manifest.json").read_text())
@@ -101,8 +101,12 @@ def select_policy(facts, questions):
         policy = json.loads((KB / entry["document"]).read_text())
         if not facts.service_start or not policy.get("effective_from") or not policy.get("effective_through"):
             continue
-        if (date.fromisoformat(policy["effective_from"]) <= facts.service_start
-                <= (facts.service_end or facts.service_start) <= date.fromisoformat(policy["effective_through"])):
+        if (
+            date.fromisoformat(policy["effective_from"])
+            <= facts.service_start
+            <= (facts.service_end or facts.service_start)
+            <= date.fromisoformat(policy["effective_through"])
+        ):
             dated.append(entry["policy_version"])
     if not candidates:
         questions["policy_id"] = "Please identify a supported policy or supply the applicable policy wording."
@@ -159,8 +163,9 @@ def _add_required_questions(facts: ExtractedClaimEntities, version: str | None, 
     machine_rules = executable_rules(facts.policy_id, version) if version else None
     if machine_rules:
         required.update(RULE_QUESTIONS)
-        currency = next((rule["parameters"]["currency"] for rule in machine_rules["rules"]
-                         if rule["kind"] == "member_share"), None)
+        currency = next(
+            (rule["parameters"]["currency"] for rule in machine_rules["rules"] if rule["kind"] == "member_share"), None
+        )
         if facts.currency and currency and facts.currency != currency:
             questions["currency"] = f"Please supply the billed amount in the policy currency ({currency})."
     if facts.billed_amount == 0:
@@ -177,7 +182,10 @@ def assess(claim_id: str, evidence: list[FactEvidence], issues: list[MissingInfo
     if any(field in questions for field in ("policy_version", "service_start", "service_end")):
         version = None
     _add_required_questions(facts, version, questions)
-    return IntakeAssessment(claim_id=claim_id, entities=facts, applicable_policy_version=version,
-                            evidence=evidence, clarifications=issues + [
-                                MissingInformation(field=field, reason=reason) for field, reason in questions.items()
-                            ])
+    return IntakeAssessment(
+        claim_id=claim_id,
+        entities=facts,
+        applicable_policy_version=version,
+        evidence=evidence,
+        clarifications=issues + [MissingInformation(field=field, reason=reason) for field, reason in questions.items()],
+    )

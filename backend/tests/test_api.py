@@ -1,3 +1,5 @@
+"""The HTTP API: uploads, limits, errors, saved claims and CORS. Models and database are faked."""
+
 import json
 import os
 import tempfile
@@ -14,10 +16,10 @@ from backend.app.main import create_app
 from backend.app.pipeline.adjudication import PipelineDeps, make_retriever
 from backend.app.schemas import AdjudicationResponse, ClaimIntake, Decision
 from backend.app.schemas.api import PolicyCatalogResponse
-from backend.app.services.rules.facts import KB
 from backend.app.services.documents.reader import MAX_BYTES
 from backend.app.services.rag.indexer import index_policies
 from backend.app.services.rag.retriever import RetrievalError
+from backend.app.services.rules.facts import KB
 from backend.tests.test_adjudicator import cases, selection
 from backend.tests.test_retrieval import embed
 
@@ -115,8 +117,7 @@ class ApiIntegrationTests(unittest.TestCase):
                 self.assertIsNotNone(parsed.confidence_score)
                 self.assertIn("not a calibrated probability", parsed.confidence_basis.lower())
                 rag = next(m for m in parsed.modules if m.module_id == "policy_rag")
-                self.assertTrue(any(d.startswith("Similar past decision (advisory, not binding)")
-                                    for d in rag.details))
+                self.assertTrue(any(d.startswith("Similar past decision (advisory, not binding)") for d in rag.details))
 
     def test_adjudicate_multipart_upload_and_conflict_without_persistence(self):
         with tempfile.TemporaryDirectory() as tmp_uploads:
@@ -177,8 +178,9 @@ class ApiIntegrationTests(unittest.TestCase):
 
     def test_a_bad_amount_is_named_without_echoing_it(self):
         with TestClient(self.app) as client:
-            reply = client.post("/api/v1/claims/adjudicate",
-                                json={"claim_id": "X", "entities": {"billed_amount": "45,000"}})
+            reply = client.post(
+                "/api/v1/claims/adjudicate", json={"claim_id": "X", "entities": {"billed_amount": "45,000"}}
+            )
             self.assertEqual(reply.status_code, 422)
             self.assertIn("billed_amount", reply.json()["detail"])
             self.assertNotIn("45,000", reply.json()["detail"])
@@ -209,12 +211,17 @@ class ApiIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(oversized_file.status_code, 413)
 
-        for name, data, mime, status in [("empty.txt", b"", "text/plain", 400),
-                                         ("note.txt", b"%PDF-1.4 fake", "application/pdf", 400),
-                                         ("bad.pdf", b"%PDF-1.4\nnot-a-valid-xref", "application/pdf", 400)]:
+        for name, data, mime, status in [
+            ("empty.txt", b"", "text/plain", 400),
+            ("note.txt", b"%PDF-1.4 fake", "application/pdf", 400),
+            ("bad.pdf", b"%PDF-1.4\nnot-a-valid-xref", "application/pdf", 400),
+        ]:
             with self.subTest(upload=name):
-                reply = client.post("/api/v1/claims/adjudicate", data={"claim": json.dumps({"claim_id": "U-1"})},
-                                    files=[("files", (name, data, mime))])
+                reply = client.post(
+                    "/api/v1/claims/adjudicate",
+                    data={"claim": json.dumps({"claim_id": "U-1"})},
+                    files=[("files", (name, data, mime))],
+                )
                 self.assertEqual(reply.status_code, status, reply.text)
 
         too_many = client.post(
@@ -265,7 +272,9 @@ class ApiIntegrationTests(unittest.TestCase):
         # Invalid structured extraction quote -> 502
         self._with_deps(
             PipelineDeps(
-                extract=lambda _: {"facts": [{"field": "diagnosis", "value": "x", "excerpt": "not in text", "uncertain": False}]},
+                extract=lambda _: {
+                    "facts": [{"field": "diagnosis", "value": "x", "excerpt": "not in text", "uncertain": False}]
+                },
                 knowledge_base=KB,
             )
         )

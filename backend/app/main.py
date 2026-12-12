@@ -3,6 +3,7 @@
 lifespan() connects to MongoDB and the policy search store when the server starts and closes them
 when it stops. create_app() adds CORS, the rate limit, the routes and the safe error messages.
 """
+
 import logging
 import threading
 from contextlib import asynccontextmanager
@@ -30,8 +31,8 @@ from .services.llm.clinical_review import live_reviewer
 from .services.llm.decision_review import live_decision_review
 from .services.rag.embeddings import GeminiEmbeddings
 from .services.rag.exclusion_screen import live_screen
-from .services.rag.policy_agent import live_policy_agent
 from .services.rag.indexer import index_policies
+from .services.rag.policy_agent import live_policy_agent
 from .services.rag.retriever import RetrievalError
 from .services.rules.facts import KB
 
@@ -63,8 +64,8 @@ def _remote_retriever(app: FastAPI, settings: Settings):
     """Policy search on a hosted Qdrant server (CLAIMS_QDRANT_URL). It is indexed separately."""
     api_key = settings.qdrant_api_key.get_secret_value() if settings.qdrant_api_key else None
     app.state.qdrant_client = QdrantClient(
-        url=settings.qdrant_url, api_key=api_key,
-        timeout=min(30, max(5, int(settings.request_timeout_seconds))))
+        url=settings.qdrant_url, api_key=api_key, timeout=min(30, max(5, int(settings.request_timeout_seconds)))
+    )
     if not settings.provider_api_key:
         return _missing_embedding_retriever
     app.state.embeddings = GeminiEmbeddings(settings)
@@ -101,6 +102,7 @@ def _live_pipeline_deps(settings: Settings, retriever) -> PipelineDeps:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Open the database and search index at startup and close them at shutdown."""
     settings = app.state.settings
     app.state.knowledge_base = KB
     app.state.claim_tasks = {}
@@ -133,20 +135,31 @@ async def invalid_request(request: Request, exc: RequestValidationError) -> JSON
     """Name only fields this service defines; errors may contain document text or identifiers."""
     logger.warning("Request validation failed")
     known = {*ExtractedClaimEntities.model_fields, "entities", "claim_id", "narrative", "documents"}
-    problems = [f"{error['loc'][-1]}: {error['msg']}" for error in exc.errors()
-                if error.get("loc") and error["loc"][-1] in known]
+    problems = [
+        f"{error['loc'][-1]}: {error['msg']}"
+        for error in exc.errors()
+        if error.get("loc") and error["loc"][-1] in known
+    ]
     detail = "Invalid request data" + (f". {'; '.join(problems[:5])}" if problems else "")
     return JSONResponse(status_code=422, content={"detail": detail})
 
 
 def _add_contract_schemas(application: FastAPI) -> None:
     """Show the claim and decision models in /docs; the routes read the raw request, so FastAPI misses them."""
+
     def openapi():
+        """Describe the file upload form in the API documentation."""
         spec = FastAPI.openapi(application)
         schemas = spec.setdefault("components", {}).setdefault("schemas", {})
-        missing = [(model, mode) for model, mode in (
-            (ClaimIntake, "validation"), (PolicyClause, "validation"), (AdjudicationResponse, "serialization"))
-            if model.__name__ not in schemas]
+        missing = [
+            (model, mode)
+            for model, mode in (
+                (ClaimIntake, "validation"),
+                (PolicyClause, "validation"),
+                (AdjudicationResponse, "serialization"),
+            )
+            if model.__name__ not in schemas
+        ]
         if missing:
             _, contracts = models_json_schema(missing, ref_template="#/components/schemas/{model}")
             schemas.update(contracts["$defs"])
@@ -156,6 +169,7 @@ def _add_contract_schemas(application: FastAPI) -> None:
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the FastAPI app: middleware, routes and error handling."""
     cfg = settings or Settings()
     application = FastAPI(title=cfg.app_name, version="0.1.0", lifespan=lifespan)
     application.state.settings = cfg

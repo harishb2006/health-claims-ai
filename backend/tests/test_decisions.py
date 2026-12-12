@@ -1,4 +1,5 @@
 """Every rule path and every sample claim, on the real policy files, with the language model faked."""
+
 import json
 import shutil
 import tempfile
@@ -20,15 +21,28 @@ RULES = json.loads((KB / "structured_rules/demo-care.json").read_text())
 KEYWORDS = next(r for r in RULES["rules"] if r["kind"] == "non_medical")["parameters"]["excluded_keywords"]
 
 
-def adjudicate(form, files, *, scanned_text="", knowledge_base=KB, retrieve=None, screen=None):
-    """Run the whole pipeline. The fake model finds no extra facts and gives an unusable explanation."""
-    claim = ClaimIntake.model_validate(form | {"documents": [
-        {key: doc[key] for key in ("document_id", "document_type")} for doc in form["documents"]]})
-    uploads = [UploadedDocument(doc["document_id"], doc["file_name"], MIME[Path(doc["file_name"]).suffix],
-                                files[doc["file_name"]]) for doc in form["documents"]]
-    deps = PipelineDeps(extract=lambda text: {"facts": []}, transcribe=lambda data, mime: scanned_text,
-                        invoke_adjudicator=lambda messages: {"decision": "Approve", "approved_amount": "999999"},
-                        knowledge_base=knowledge_base, retrieve=retrieve, screen_exclusions=screen)
+def adjudicate(form, files, *, pictures=None, knowledge_base=KB, retrieve=None, screen=None):
+    """Run the whole pipeline. The fake model finds no extra facts and gives an unusable explanation.
+
+    ``pictures`` maps the bytes of an image to the text the fake vision model reads in it.
+    """
+    claim = ClaimIntake.model_validate(
+        form | {"documents": [{key: doc[key] for key in ("document_id", "document_type")} for doc in form["documents"]]}
+    )
+    uploads = [
+        UploadedDocument(
+            doc["document_id"], doc["file_name"], MIME[Path(doc["file_name"]).suffix], files[doc["file_name"]]
+        )
+        for doc in form["documents"]
+    ]
+    deps = PipelineDeps(
+        extract=lambda text: {"facts": []},
+        transcribe=lambda data, mime: (pictures or {}).get(data, ""),
+        invoke_adjudicator=lambda messages: {"decision": "Approve", "approved_amount": "999999"},
+        knowledge_base=knowledge_base,
+        retrieve=retrieve,
+        screen_exclusions=screen,
+    )
     return run_adjudication_pipeline(claim, uploads, deps=deps).response
 
 
@@ -36,8 +50,11 @@ def scenario(items=(("Room charges", 4000), ("Surgery charges", 6000)), *, form_
     """A synthetic claim built the same way as the evaluation bundles, as text documents."""
     case = make_claims.case("TEST-1", "Asha Rao", "Acute appendicitis", "Appendectomy", list(items), **options)
     files, documents = {}, []
-    for kind, build in (("final_bill", make_claims.final_bill), ("discharge_summary", make_claims.discharge_summary),
-                        ("preauth", make_claims.preauth)):
+    for kind, build in (
+        ("final_bill", make_claims.final_bill),
+        ("discharge_summary", make_claims.discharge_summary),
+        ("preauth", make_claims.preauth),
+    ):
         if kind in drop:
             continue
         files[f"{kind}.txt"] = build(case).encode()
@@ -54,12 +71,21 @@ def cited(response):
 class AmountTestCase(unittest.TestCase):
     def assert_money_adds_up(self, response):
         breakdown = response.financial_breakdown
-        self.assertEqual(money_issues(response.decision, response.claimed_amount, response.approved_amount,
-                                      breakdown), [], response.reasoning)
+        self.assertEqual(
+            money_issues(response.decision, response.claimed_amount, response.approved_amount, breakdown),
+            [],
+            response.reasoning,
+        )
         if breakdown:
-            self.assertEqual(response.claimed_amount - breakdown.excluded_amount - breakdown.deductible_amount
-                             - breakdown.copay_amount - breakdown.per_claim_cap_reduction
-                             - breakdown.annual_cap_reduction, response.approved_amount)
+            self.assertEqual(
+                response.claimed_amount
+                - breakdown.excluded_amount
+                - breakdown.deductible_amount
+                - breakdown.copay_amount
+                - breakdown.per_claim_cap_reduction
+                - breakdown.annual_cap_reduction,
+                response.approved_amount,
+            )
 
     def assert_outcome(self, response, decision, amount):
         self.assertEqual(response.decision, decision, response.reasoning)
@@ -69,8 +95,9 @@ class AmountTestCase(unittest.TestCase):
 
 class SampleClaimTests(AmountTestCase):
     def test_all_sample_claims_match_the_hand_written_expectations(self):
-        expected = {row["claim_id"]: row for row in
-                    json.loads((EVALUATION / "expected_results.json").read_text())["cases"]}
+        expected = {
+            row["claim_id"]: row for row in json.loads((EVALUATION / "expected_results.json").read_text())["cases"]
+        }
         cases = {case["name"]: case for case in make_claims.CASES}
         folders = sorted(path for path in (EVALUATION / "claims").iterdir() if path.is_dir())
         self.assertEqual([folder.name for folder in folders], sorted(expected))
@@ -80,18 +107,25 @@ class SampleClaimTests(AmountTestCase):
                 form = json.loads((folder / "form.json").read_text())
                 files = {doc["file_name"]: (folder / doc["file_name"]).read_bytes() for doc in form["documents"]}
                 case = cases[folder.name]
-                scanned = make_claims.final_bill(case) if case["bill_as"] == "png" else ""
+                # What the fake vision model reads in each image. The blank page (C08) reads as nothing.
+                pictures = {
+                    files[doc["file_name"]]: getattr(make_claims, doc["document_type"])(case)
+                    for doc in form["documents"]
+                    if doc["file_name"].endswith(".png") and case["bill_as"] != "blank"
+                }
                 rag = {}
                 if folder.name.startswith("C12"):
                     # Offline stand-in for the live search and model: the dental clause is found and judged.
-                    rag = dict(retrieve=lambda *args: [hit("DC-9")],
-                               screen=says(("DC-9", "applies", "Root canal treatment")))
-                response = adjudicate(form, files, scanned_text=scanned, **rag)
+                    rag = dict(
+                        retrieve=lambda *args: [hit("DC-9")], screen=says(("DC-9", "applies", "Root canal treatment"))
+                    )
+                response = adjudicate(form, files, pictures=pictures, **rag)
                 row = expected[folder.name]
                 self.assert_outcome(response, Decision(row["expected_decision"]), row["expected_approved_amount"])
                 self.assertEqual(response.review_required, row["expected_review_required"])
-                self.assertEqual(sorted(signal.code for signal in response.fraud_signals),
-                                 sorted(row["expected_fraud_signal_codes"]))
+                self.assertEqual(
+                    sorted(signal.code for signal in response.fraud_signals), sorted(row["expected_fraud_signal_codes"])
+                )
                 if row["expected_any_clauses"]:
                     self.assertTrue(cited(response) & set(row["expected_any_clauses"]), cited(response))
 
@@ -108,8 +142,9 @@ class RulePathTests(AmountTestCase):
                 self.assert_outcome(response, Decision.REJECT, "0")
                 self.assertIn(clause, cited(response))
         with self.subTest("service outside the policy year"):
-            response = scenario(admitted="2027-03-10", discharged="2027-03-12",
-                                form_changes={"policy_version": "2026.1"})
+            response = scenario(
+                admitted="2027-03-10", discharged="2027-03-12", form_changes={"policy_version": "2026.1"}
+            )
             self.assert_outcome(response, Decision.REJECT, "0")
         with self.subTest("enrolled after the service date"):
             self.assert_outcome(scenario(enrolled="2026-04-01"), Decision.REJECT, "0")
@@ -128,8 +163,11 @@ class RulePathTests(AmountTestCase):
     def test_emergency_and_inpatient_terms_differ(self):
         items = [("Room charges", 10000), ("Surgery charges", 15000)]
         # emergency: no deductible, co-pay or waiting period, capped at 20000
-        self.assert_outcome(scenario(items, category="emergency", admitted="2026-01-02", discharged="2026-01-02"),
-                            Decision.PARTIALLY_APPROVE, "20000.00")
+        self.assert_outcome(
+            scenario(items, category="emergency", admitted="2026-01-02", discharged="2026-01-02"),
+            Decision.PARTIALLY_APPROVE,
+            "20000.00",
+        )
         # inpatient: 25000 - 1000, less 10% = 21600
         self.assert_outcome(scenario(items), Decision.PARTIALLY_APPROVE, "21600.00")
 
@@ -193,11 +231,19 @@ class PolicyDataTests(AmountTestCase):
             shutil.copytree(KB, root)
             path = root / "structured_rules/demo-care.json"
             rules = json.loads(path.read_text())
-            next(r for r in rules["rules"] if r["kind"] == "member_share")["parameters"]["deductible"]["inpatient"] = "2000.00"
+            next(r for r in rules["rules"] if r["kind"] == "member_share")["parameters"]["deductible"]["inpatient"] = (
+                "2000.00"
+            )
             rules["review"]["bill_over_preauth_ratio"] = "3"
             path.write_text(json.dumps(rules))
-            case = make_claims.case("TEST-2", "Asha Rao", "Acute appendicitis", "Appendectomy",
-                                    [("Room charges", 10000)], preauth_amount=5000)
+            case = make_claims.case(
+                "TEST-2",
+                "Asha Rao",
+                "Acute appendicitis",
+                "Appendectomy",
+                [("Room charges", 10000)],
+                preauth_amount=5000,
+            )
             files, documents = {}, []
             for kind in ("final_bill", "discharge_summary", "preauth"):
                 files[f"{kind}.txt"] = getattr(make_claims, kind)(case).encode()
@@ -207,16 +253,20 @@ class PolicyDataTests(AmountTestCase):
         self.assertEqual(response.fraud_signals, [])
 
     def test_money_invariant_catches_wrong_amounts(self):
-        breakdown = PaymentBreakdown(deductible_amount=Decimal("1000"), copay_amount=Decimal("900"),
-                                     excluded_amount=0, per_claim_cap_reduction=0, annual_cap_reduction=0,
-                                     remaining_before_claim=Decimal("100000"))
+        breakdown = PaymentBreakdown(
+            deductible_amount=Decimal("1000"),
+            copay_amount=Decimal("900"),
+            excluded_amount=0,
+            per_claim_cap_reduction=0,
+            annual_cap_reduction=0,
+            remaining_before_claim=Decimal("100000"),
+        )
         ok = Decision.PARTIALLY_APPROVE
         self.assertEqual(money_issues(ok, Decimal("10000"), Decimal("8100.00"), breakdown), [])
         self.assertTrue(money_issues(ok, Decimal("10000"), Decimal("8100.01"), breakdown))
         self.assertTrue(money_issues(ok, Decimal("10000"), Decimal("10001"), None))
         self.assertTrue(money_issues(Decision.REJECT, Decimal("10000"), Decimal("1"), None))
         self.assertTrue(money_issues(Decision.NEEDS_MORE_INFORMATION, Decimal("10000"), Decimal("0"), None))
-
 
 
 class CitationTests(unittest.TestCase):

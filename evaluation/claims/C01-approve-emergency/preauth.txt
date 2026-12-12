@@ -1,8 +1,0 @@
-PRE-AUTHORISATION REQUEST
-Patient name: Asha Rao
-Policy ID: DEMO-CARE
-Hospital: Green Valley Hospital
-Claim type: emergency
-Procedure: Wound suturing
-Diagnosis: Forearm laceration
-Approved amount: INR 8000.00

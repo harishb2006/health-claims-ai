@@ -2,6 +2,7 @@
 
 binding=False marks a historical example: advisory context, never a policy clause.
 """
+
 from typing import Literal
 
 from . import RetrievedEvidence, Schema, Text
@@ -9,6 +10,7 @@ from . import RetrievedEvidence, Schema, Text
 
 class RankedEvidence(RetrievedEvidence):
     """A scoped search hit. relevance_score holds reciprocal rank fusion."""
+
     policy_id: Text
     policy_version: Text
     record_id: Text

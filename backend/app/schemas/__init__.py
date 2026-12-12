@@ -2,13 +2,13 @@
 
 Money is Decimal; unknown values stay None instead of being guessed.
 """
+
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-
 
 Text = Annotated[str, Field(min_length=1)]
 Money = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
@@ -21,6 +21,8 @@ class Schema(BaseModel):
 
 
 class DocumentType(StrEnum):
+    """The kinds of document a claim can include."""
+
     PREAUTH = "preauth"
     FINAL_BILL = "final_bill"
     DISCHARGE_SUMMARY = "discharge_summary"
@@ -28,6 +30,8 @@ class DocumentType(StrEnum):
 
 
 class SupportingDocument(Schema):
+    """A document the claim says is attached."""
+
     document_id: Text
     document_type: Text | None = None  # a DocumentType value in the document workflow
     file_name: Text | None = None
@@ -35,6 +39,8 @@ class SupportingDocument(Schema):
 
 
 class ExtractedClaimEntities(Schema):
+    """The facts of a claim. Every field is optional because documents may not state it."""
+
     policy_version: Text | None = None
     active_member: bool | None = None
     enrolled_on: date | None = None
@@ -57,12 +63,15 @@ class ExtractedClaimEntities(Schema):
 
     @model_validator(mode="after")
     def check_service_dates(self) -> Self:
+        """Service cannot end before it starts."""
         if self.service_start and self.service_end and self.service_end < self.service_start:
             raise ValueError("service_end must be on or after service_start")
         return self
 
 
 class ClaimIntake(Schema):
+    """A claim as submitted: form facts, free text and documents."""
+
     claim_id: Text
     submitted_on: date | None = None
     narrative: Text | None = None
@@ -73,21 +82,25 @@ class ClaimIntake(Schema):
 
 
 class PolicyCitation(Schema):
+    """A quoted clause of one policy version."""
+
     policy_id: Text
     policy_version: Text
     excerpt: Text | None = None
     clause_id: Text
     page: Annotated[int, Field(ge=1)] | None = None
 
-
     @model_validator(mode="after")
     def require_source(self) -> Self:
+        """A retrieved passage must say where it came from."""
         if self.excerpt is None and self.page is None:
             raise ValueError("a citation requires an excerpt or page")
         return self
 
 
 class PolicyClause(Schema):
+    """One clause of a policy as stored in the knowledge base."""
+
     policy_id: Text
     policy_version: Text
     clause_id: Text
@@ -96,6 +109,8 @@ class PolicyClause(Schema):
 
 
 class RetrievedEvidence(Schema):
+    """A passage found by policy search."""
+
     evidence_id: Text
     excerpt: Text
     source_document_id: Text
@@ -104,6 +119,8 @@ class RetrievedEvidence(Schema):
 
 
 class RuleEvaluationResult(Schema):
+    """Whether one policy rule passed, failed or could not be checked."""
+
     rule_id: Text
     result: Literal["pass", "fail", "unknown"]
     explanation: Text
@@ -111,6 +128,8 @@ class RuleEvaluationResult(Schema):
 
 
 class FinancialBreakdown(Schema):
+    """How much each policy term took off the bill."""
+
     deductible_amount: Money | None = None
     copay_amount: Money | None = None
     excluded_amount: Money | None = None
@@ -124,6 +143,8 @@ class BillLineItem(Schema):
 
 
 class FraudSignal(Schema):
+    """A warning for a human reviewer; never a rejection."""
+
     code: Text
     description: Text
     evidence_ids: list[Text] | None = None
@@ -135,6 +156,8 @@ class MissingInformation(Schema):
 
 
 class Decision(StrEnum):
+    """The four possible outcomes."""
+
     APPROVE = "Approve"
     PARTIALLY_APPROVE = "Partially Approve"
     REJECT = "Reject"
@@ -154,6 +177,8 @@ class ModuleResult(Schema):
 
 
 class AdjudicationResponse(Schema):
+    """The final answer returned by the API."""
+
     claim_id: Text
     decision: Decision
     reasoning: Text
@@ -173,6 +198,7 @@ class AdjudicationResponse(Schema):
 
     @model_validator(mode="after")
     def check_payable_amount(self) -> Self:
+        """The approved amount must agree with the decision."""
         if self.decision == Decision.NEEDS_MORE_INFORMATION and self.approved_amount is not None:
             raise ValueError("unresolved payable amount must be null")
         if self.decision == Decision.REJECT and self.approved_amount != 0:

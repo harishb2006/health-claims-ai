@@ -1,3 +1,4 @@
+// Tests for re-reading a claim while it is being processed.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pollClaim } from '../src/services/pollClaim.ts';

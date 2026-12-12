@@ -4,6 +4,7 @@ It reports things that do not fit together (diagnosis, procedure, bill items, pa
 bill line as medical or non-medical. Findings must quote the documents word for word, or they are dropped.
 The result only raises review flags: the rules still decide the claim and the money.
 """
+
 from collections.abc import Callable, Sequence
 
 from langchain_core.exceptions import OutputParserException
@@ -48,6 +49,7 @@ def live_reviewer(settings: Settings) -> Callable:
     model = None
 
     def invoke(messages):
+        """Call the model, creating it on first use."""
         nonlocal model
         if model is None:
             model = chat_model(settings).with_structured_output(ClinicalReview, method="json_schema")
@@ -72,11 +74,17 @@ def review_claim(text: str, line_items: Sequence[BillLineItem], invoke: Callable
         except Exception as exc:
             raise ReviewError("Clinical review model request failed") from exc
 
-    findings = [finding for finding in review.consistency_findings
-                if finding.quotes and all(_quote_matches(quote, quote, text) for quote in finding.quotes)][:8]
+    findings = [
+        finding
+        for finding in review.consistency_findings
+        if finding.quotes and all(_quote_matches(quote, quote, text) for quote in finding.quotes)
+    ][:8]
     dropped = len(findings) != len(review.consistency_findings)
     explanation = None if dropped else checked_explanation(review.explanation, text, lines)
     known = {item.description.casefold() for item in line_items}
-    labels = list({label.description.casefold(): label for label in review.item_labels
-                   if label.description.casefold() in known}.values())
+    labels = list(
+        {
+            label.description.casefold(): label for label in review.item_labels if label.description.casefold() in known
+        }.values()
+    )
     return ClinicalReview(consistency_findings=findings, item_labels=labels, explanation=explanation or "")

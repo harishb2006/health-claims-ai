@@ -1,3 +1,5 @@
+"""The rules engine: dates, exclusions, deductible, co-pay, limits and rounding."""
+
 import json
 import shutil
 import tempfile
@@ -6,18 +8,31 @@ from decimal import Decimal
 from pathlib import Path
 
 from backend.app.schemas import ClaimIntake, Decision
-from backend.app.services.rules.facts import KB
 from backend.app.services.documents.reader import PageText
 from backend.app.services.llm.extractor import extract_claim
 from backend.app.services.rules.engine import PolicyDataError, evaluate_rules
+from backend.app.services.rules.facts import KB
 
-CORE_EXAMPLES = {"HIST-01", "HIST-02", "HIST-03", "HIST-04"}  # rule-engine fixtures; later examples are advisory narratives
+CORE_EXAMPLES = {
+    "HIST-01",
+    "HIST-02",
+    "HIST-03",
+    "HIST-04",
+}  # rule-engine fixtures; later examples are advisory narratives
 
 
 def intake(**changes):
-    fields = dict(policy_id="DEMO-CARE", active_member=True, enrolled_on="2026-01-01",
-                  service_start="2026-03-01", procedure="inpatient", elective_cosmetic=False,
-                  billed_amount="10000.00", currency="INR", prior_annual_payments="0.00")
+    fields = dict(
+        policy_id="DEMO-CARE",
+        active_member=True,
+        enrolled_on="2026-01-01",
+        service_start="2026-03-01",
+        procedure="inpatient",
+        elective_cosmetic=False,
+        billed_amount="10000.00",
+        currency="INR",
+        prior_annual_payments="0.00",
+    )
     return extract_claim(ClaimIntake(claim_id="rule-test", entities=fields | changes))
 
 
@@ -43,8 +58,12 @@ class RuleTests(unittest.TestCase):
                     self.assertEqual(citation.policy_version, source["policy_version"])
 
     def test_date_and_enrollment_boundaries(self):
-        for start, decision in [("2026-01-01", Decision.APPROVE), ("2026-12-31", Decision.APPROVE),
-                                ("2025-12-31", Decision.REJECT), ("2027-01-01", Decision.REJECT)]:
+        for start, decision in [
+            ("2026-01-01", Decision.APPROVE),
+            ("2026-12-31", Decision.APPROVE),
+            ("2025-12-31", Decision.REJECT),
+            ("2027-01-01", Decision.REJECT),
+        ]:
             with self.subTest(start=start):
                 result = evaluate_rules(intake(service_start=start, procedure="emergency", policy_version="2026.1"))
                 self.assertEqual(result.decision, decision)
@@ -57,7 +76,9 @@ class RuleTests(unittest.TestCase):
         result = evaluate_rules(intake(elective_cosmetic=True, prior_annual_payments=None, billed_amount=None))
         self.assertEqual((result.decision, result.approved_amount), (Decision.REJECT, 0))
         self.assertEqual(evaluate_rules(intake(procedure="other")).decision, Decision.REJECT)
-        self.assertEqual(evaluate_rules(intake(procedure="unclassified surgery")).decision, Decision.NEEDS_MORE_INFORMATION)
+        self.assertEqual(
+            evaluate_rules(intake(procedure="unclassified surgery")).decision, Decision.NEEDS_MORE_INFORMATION
+        )
 
     def test_classification_uses_explicit_setting(self):
         result = evaluate_rules(intake(procedure="appendectomy", claim_type="inpatient"))
@@ -71,16 +92,30 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(rounded.approved_amount, Decimal(".04"))
         limited = evaluate_rules(intake(billed_amount="51000", prior_annual_payments="75000"))
         b = limited.financial_breakdown
-        self.assertEqual([b.deductible_amount, b.copay_amount, b.per_claim_cap_reduction,
-                          b.annual_cap_reduction, limited.approved_amount], [1000, 5000, 15000, 5000, 25000])
+        self.assertEqual(
+            [
+                b.deductible_amount,
+                b.copay_amount,
+                b.per_claim_cap_reduction,
+                b.annual_cap_reduction,
+                limited.approved_amount,
+            ],
+            [1000, 5000, 15000, 5000, 25000],
+        )
         for changes in [dict(billed_amount="5"), dict(prior_annual_payments="100001")]:
             result = evaluate_rules(intake(**changes))
             self.assertEqual((result.decision, result.approved_amount), (Decision.REJECT, 0))
 
     def test_missing_or_unsupported_information(self):
-        for changes in [dict(prior_annual_payments=None), dict(elective_cosmetic=None), dict(currency="USD"),
-                        dict(billed_amount="100.001"), dict(policy_id="UNKNOWN-PLAN"),
-                        dict(policy_version="unknown"), dict(service_start="2027-01-01")]:
+        for changes in [
+            dict(prior_annual_payments=None),
+            dict(elective_cosmetic=None),
+            dict(currency="USD"),
+            dict(billed_amount="100.001"),
+            dict(policy_id="UNKNOWN-PLAN"),
+            dict(policy_version="unknown"),
+            dict(service_start="2027-01-01"),
+        ]:
             with self.subTest(changes=changes):
                 result = evaluate_rules(intake(**changes))
                 self.assertEqual(result.decision, Decision.NEEDS_MORE_INFORMATION)
@@ -90,12 +125,17 @@ class RuleTests(unittest.TestCase):
     def test_invoice_conflict_is_a_review_signal(self):
         claim = ClaimIntake(claim_id="conflict", entities=intake().entities, documents=[dict(document_id="invoice")])
         pages = {"invoice": [PageText(1, "Invoice total 2000", "native", False)]}
-        assessment = extract_claim(claim, pages, extract=lambda _: {"facts": [
-            dict(field="billed_amount", value="2000", excerpt="Invoice total 2000", uncertain=False)]})
+        assessment = extract_claim(
+            claim,
+            pages,
+            extract=lambda _: {
+                "facts": [dict(field="billed_amount", value="2000", excerpt="Invoice total 2000", uncertain=False)]
+            },
+        )
         result = evaluate_rules(assessment)
         self.assertEqual(result.decision, Decision.NEEDS_MORE_INFORMATION)
         self.assertTrue(result.review_required)
-        signal, = result.fraud_signals
+        (signal,) = result.fraud_signals
         self.assertEqual(signal.code, "conflicting_billed_amount")
         self.assertEqual(len(signal.evidence_ids), 2)
         self.assertFalse(evaluate_rules(intake()).fraud_signals)

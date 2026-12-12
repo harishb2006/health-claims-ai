@@ -2,6 +2,7 @@
 
 The deterministic rules own every financial field; the model can only explain them.
 """
+
 from typing import Literal
 
 from pydantic import Field
@@ -10,6 +11,7 @@ from . import AdjudicationResponse, Decision, PolicyCitation, Schema, Score, Tex
 from .rules import RuleAssessment
 
 
+# The model's answer: which rules explain the decision.
 class ExplanationSelection(Schema):
     suggested_decision: Decision
     rationale_rule_ids: list[Text] = Field(
@@ -20,6 +22,8 @@ class ExplanationSelection(Schema):
 
 
 class AdjudicationDraft(RuleAssessment):
+    """A decision before verification."""
+
     policy_citations: list[PolicyCitation]
     rationale_rule_ids: list[Text]
     explanation_source: Literal["model_selection", "rule_fallback"]
@@ -27,6 +31,8 @@ class AdjudicationDraft(RuleAssessment):
 
 
 class ConfidenceComponents(Schema):
+    """The parts that make up the confidence score."""
+
     completeness: Score
     consistency: Score
     certainty: Score
@@ -35,12 +41,16 @@ class ConfidenceComponents(Schema):
 
 
 class ConfidenceAssessment(Schema):
+    """The confidence score and how it was reached."""
+
     score: Score
     basis: Text
     components: ConfidenceComponents
 
 
 class VerificationResult(Schema):
+    """The outcome of the final checks."""
+
     verified: bool
     downgraded: bool
     issues: list[Text] = Field(default_factory=list)

@@ -3,6 +3,7 @@
 Cited clauses must match the real policy wording and amounts must match the rule engine.
 Any problem turns the claim into Needs More Information.
 """
+
 import json
 from collections.abc import Sequence
 from decimal import Decimal
@@ -20,9 +21,9 @@ from ...schemas.claim import IntakeAssessment
 from ...schemas.decision import AdjudicationDraft, VerificationResult
 from ...schemas.evidence import RankedEvidence
 from ...schemas.rules import RuleAssessment
-from .facts import KB, executable_rules
 from .confidence import score_confidence
 from .engine import PolicyDataError
+from .facts import KB, executable_rules
 
 
 class VerificationError(RuntimeError):
@@ -30,6 +31,8 @@ class VerificationError(RuntimeError):
 
 
 def _load_kb_sources(knowledge_base: Path) -> tuple[dict[tuple[str, str], dict[str, dict]], set[tuple[str, str, str]]]:
+    """The exact clause texts that citations are checked against."""
+
     def read(path: str) -> dict:
         return json.loads((knowledge_base / path).read_text(encoding="utf-8"))
 
@@ -59,8 +62,10 @@ def _load_kb_sources(knowledge_base: Path) -> tuple[dict[tuple[str, str], dict[s
         raise PolicyDataError("Could not load knowledge base source documents") from exc
 
 
-def _resolve_scope(intake: IntakeAssessment, rules: RuleAssessment,
-                   knowledge_base: Path = KB) -> tuple[str, str] | None:
+def _resolve_scope(
+    intake: IntakeAssessment, rules: RuleAssessment, knowledge_base: Path = KB
+) -> tuple[str, str] | None:
+    """Which policy and version this claim is allowed to quote."""
     policy_id = intake.entities.policy_id
     if not policy_id:
         return None
@@ -81,6 +86,7 @@ def _verify_citation(
     policy_clauses: dict[tuple[str, str], dict[str, dict]],
     historical_ids: set[tuple[str, str, str]],
 ) -> str | None:
+    """A citation must match the policy wording exactly."""
     if (citation.policy_id, citation.policy_version, citation.clause_id) in historical_ids:
         return f"Nonbinding historical example {citation.clause_id} cannot be cited as policy."
     if scope is None:
@@ -102,6 +108,7 @@ def _verify_citation(
 
 
 def _ungrounded_reasoning(draft: AdjudicationDraft, rules: RuleAssessment) -> bool:
+    """True if the reasoning says anything the rules did not."""
     if not draft.reasoning.strip():
         return True
     if rules.reasoning not in draft.reasoning:
@@ -112,7 +119,11 @@ def _ungrounded_reasoning(draft: AdjudicationDraft, rules: RuleAssessment) -> bo
             rule = by_id.get(rule_id)
             if rule and rule.explanation not in draft.reasoning:
                 return True
-    allowed = [rules.reasoning, *(r.explanation for r in rules.rule_results), *(m.reason for m in rules.missing_information)]
+    allowed = [
+        rules.reasoning,
+        *(r.explanation for r in rules.rule_results),
+        *(m.reason for m in rules.missing_information),
+    ]
     remainder = draft.reasoning
     for sentence in sorted(set(allowed), key=len, reverse=True):
         remainder = remainder.replace(sentence, "")
@@ -138,8 +149,13 @@ def money_issues(decision: Decision, claimed: Decimal | None, approved: Decimal 
     if claimed is not None and approved > claimed:
         issues.append("Approved amount cannot exceed the claimed amount.")
     if breakdown is not None:
-        cuts = (breakdown.excluded_amount + breakdown.deductible_amount + breakdown.copay_amount
-                + breakdown.per_claim_cap_reduction + breakdown.annual_cap_reduction)
+        cuts = (
+            breakdown.excluded_amount
+            + breakdown.deductible_amount
+            + breakdown.copay_amount
+            + breakdown.per_claim_cap_reduction
+            + breakdown.annual_cap_reduction
+        )
         if claimed is None or claimed - cuts != approved:
             issues.append("Financial breakdown does not add up to the approved amount.")
     return issues
@@ -165,6 +181,7 @@ def _draft_copies_rules(rules: RuleAssessment, draft: AdjudicationDraft) -> list
 
 
 def _amount_fits_decision(draft: AdjudicationDraft) -> list[str]:
+    """The amount must agree with the decision."""
     decision, approved, claimed = draft.decision, draft.approved_amount, draft.claimed_amount
     if decision == Decision.APPROVE:
         if approved is None or approved <= 0:
@@ -179,8 +196,7 @@ def _amount_fits_decision(draft: AdjudicationDraft) -> list[str]:
     return []
 
 
-def _facts_support_decision(intake: IntakeAssessment, rules: RuleAssessment,
-                            draft: AdjudicationDraft) -> list[str]:
+def _facts_support_decision(intake: IntakeAssessment, rules: RuleAssessment, draft: AdjudicationDraft) -> list[str]:
     """Approval needs complete facts and passing rules; rejection needs a verified reason."""
     issues = []
     if draft.decision in PAYABLE:
@@ -200,6 +216,7 @@ def _facts_support_decision(intake: IntakeAssessment, rules: RuleAssessment,
 
 
 def _review_items_kept(rules: RuleAssessment, draft: AdjudicationDraft) -> list[str]:
+    """Verification may not drop a warning or question."""
     issues = []
     if draft.fraud_signals != rules.fraud_signals:
         issues.append("Draft altered or dropped rule fraud signals.")
@@ -210,8 +227,8 @@ def _review_items_kept(rules: RuleAssessment, draft: AdjudicationDraft) -> list[
     return issues
 
 
-def _check_amounts_and_outcome(intake: IntakeAssessment, rules: RuleAssessment,
-                               draft: AdjudicationDraft) -> list[str]:
+def _check_amounts_and_outcome(intake: IntakeAssessment, rules: RuleAssessment, draft: AdjudicationDraft) -> list[str]:
+    """The draft must keep the rules' decision and money."""
     return [
         *_draft_copies_rules(rules, draft),
         *money_issues(draft.decision, draft.claimed_amount, draft.approved_amount, draft.financial_breakdown),
@@ -232,8 +249,7 @@ class _Sources:
         return _verify_citation(citation, self.scope, self.policy_clauses, self.historical_ids)
 
 
-def _check_retrieved(hits: Sequence[RankedEvidence], sources: _Sources,
-                     issues: list[str]) -> list[RankedEvidence]:
+def _check_retrieved(hits: Sequence[RankedEvidence], sources: _Sources, issues: list[str]) -> list[RankedEvidence]:
     """Keep the search results that are genuine; report the rest."""
     verified = []
     for hit in hits:
@@ -261,8 +277,9 @@ def _check_retrieved(hits: Sequence[RankedEvidence], sources: _Sources,
     return verified
 
 
-def _check_citations(rules: RuleAssessment, draft: AdjudicationDraft, sources: _Sources,
-                     issues: list[str]) -> list[PolicyCitation]:
+def _check_citations(
+    rules: RuleAssessment, draft: AdjudicationDraft, sources: _Sources, issues: list[str]
+) -> list[PolicyCitation]:
     """Check the clauses behind each rule, then the clauses the draft cites (without repeats)."""
     for rule in rules.rule_results:
         for citation in rule.policy_citations or []:
@@ -280,8 +297,7 @@ def _check_citations(rules: RuleAssessment, draft: AdjudicationDraft, sources: _
     return list(verified.values())
 
 
-def _check_rationale(rules: RuleAssessment, draft: AdjudicationDraft,
-                     citations: list[PolicyCitation]) -> list[str]:
+def _check_rationale(rules: RuleAssessment, draft: AdjudicationDraft, citations: list[PolicyCitation]) -> list[str]:
     """The cited clauses must belong to the rules the draft chose to explain the decision."""
     issues = []
     cited = {c.clause_id for c in citations}
@@ -318,11 +334,16 @@ def _check_rationale(rules: RuleAssessment, draft: AdjudicationDraft,
     return issues
 
 
-def _with_flagged_exclusions(rules: RuleAssessment, citations: list[PolicyCitation],
-                             sources: _Sources) -> list[PolicyCitation]:
+def _with_flagged_exclusions(
+    rules: RuleAssessment, citations: list[PolicyCitation], sources: _Sources
+) -> list[PolicyCitation]:
     """A clause flagged as a possible exclusion is why we are asking, so it is always cited."""
-    flagged = {clause for signal in rules.fraud_signals if signal.code == "possible_policy_exclusion"
-               for clause in signal.evidence_ids or []}
+    flagged = {
+        clause
+        for signal in rules.fraud_signals
+        if signal.code == "possible_policy_exclusion"
+        for clause in signal.evidence_ids or []
+    }
     result = {c.clause_id: c for c in citations}
     for rule in rules.rule_results:
         for citation in rule.policy_citations or []:
@@ -336,14 +357,21 @@ def _downgraded(rules: RuleAssessment, issues: list[str], citations: list[Policy
     problems = "; ".join(issues)
     missing = list(rules.missing_information)
     if all(item.field != "verification" for item in missing):
-        missing.append(MissingInformation(
-            field="verification", reason="Adjudication draft failed verification: " + problems))
+        missing.append(
+            MissingInformation(field="verification", reason="Adjudication draft failed verification: " + problems)
+        )
     reasoning = "The automatic checks did not pass, so a person needs to look at this claim: "
     reasoning += problems
     if not citations:
         reasoning += " No verified policy citations are available."
-    return {"decision": Decision.NEEDS_MORE_INFORMATION, "approved_amount": None, "financial_breakdown": None,
-            "review_required": True, "missing_information": missing, "reasoning": reasoning}
+    return {
+        "decision": Decision.NEEDS_MORE_INFORMATION,
+        "approved_amount": None,
+        "financial_breakdown": None,
+        "review_required": True,
+        "missing_information": missing,
+        "reasoning": reasoning,
+    }
 
 
 def _accepted(rules: RuleAssessment, draft: AdjudicationDraft, citations: list[PolicyCitation]) -> dict:
@@ -359,15 +387,20 @@ def _accepted(rules: RuleAssessment, draft: AdjudicationDraft, citations: list[P
         )
     reasoning = draft.reasoning
     if rules.decision == Decision.NEEDS_MORE_INFORMATION and not citations:
-        reasoning += (" Policy clauses are unavailable because we could not yet tell "
-                      "which policy applies.")
+        reasoning += " Policy clauses are unavailable because we could not yet tell which policy applies."
     review = bool(rules.review_required or rules.fraud_signals or rules.decision == Decision.NEEDS_MORE_INFORMATION)
-    return {"decision": rules.decision, "approved_amount": rules.approved_amount, "financial_breakdown": breakdown,
-            "review_required": review, "missing_information": list(rules.missing_information),
-            "reasoning": reasoning}
+    return {
+        "decision": rules.decision,
+        "approved_amount": rules.approved_amount,
+        "financial_breakdown": breakdown,
+        "review_required": review,
+        "missing_information": list(rules.missing_information),
+        "reasoning": reasoning,
+    }
 
 
 def _evidence(hit: RankedEvidence) -> RetrievedEvidence:
+    """The passages used, attached to the response."""
     return RetrievedEvidence(
         evidence_id=hit.evidence_id,
         excerpt=hit.excerpt,
@@ -378,6 +411,7 @@ def _evidence(hit: RankedEvidence) -> RetrievedEvidence:
 
 
 def _check_same_claim(intake: IntakeAssessment, rules: RuleAssessment, draft: AdjudicationDraft) -> None:
+    """All inputs must belong to the same claim."""
     if intake.claim_id != rules.claim_id or intake.claim_id != draft.claim_id:
         raise VerificationError("Claim ID mismatch across intake, rule assessment, and adjudication draft")
     if rules.claimed_amount != intake.entities.billed_amount or rules.currency != intake.entities.currency:

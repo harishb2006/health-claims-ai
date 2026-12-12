@@ -2,6 +2,7 @@
 
 Also builds the default retriever (policy clauses plus advisory past decisions).
 """
+
 from collections.abc import Callable, Sequence
 
 from langgraph.graph import END, START, StateGraph
@@ -25,6 +26,7 @@ def default_transcriber(settings: Settings) -> Callable[[bytes, str], str]:
     transcriber: Callable[[bytes, str], str] | None = None
 
     def transcribe(data: bytes, mime: str) -> str:
+        """Read a scanned page with the vision model."""
         nonlocal transcriber
         try:
             if transcriber is None:
@@ -49,9 +51,12 @@ def make_retriever(
     """Create a scoped hybrid retriever returning binding clauses and advisory history."""
 
     def _retrieve(claim: ClaimIntake, policy_id: str, policy_version: str) -> list[RankedEvidence]:
+        """Search the policy, or return nothing if search is off."""
+
         def search(history: bool, limit: int):
-            return retrieve(client, collection, embed_fn, claim, policy_id, policy_version,
-                            history=history, limit=limit)
+            return retrieve(
+                client, collection, embed_fn, claim, policy_id, policy_version, history=history, limit=limit
+            )
 
         return [*search(False, clause_limit), *search(True, history_limit)]
 
@@ -63,7 +68,10 @@ def build_adjudication_graph(deps: PipelineDeps | None = None):
     resolved = deps or PipelineDeps()
 
     def node(module):
+        """Wrap one module as a graph step that reports its progress."""
+
         def run(state: AdjudicationState):
+            """Run the module and record its result."""
             if resolved.on_stage:
                 resolved.on_stage(module.KEY, "running")
             updates, module_result = module.run(state, resolved)
@@ -92,7 +100,8 @@ def run_adjudication_pipeline(
 ) -> VerificationResult:
     """Execute the workflow and return the verified result, including every module's result."""
     state = build_adjudication_graph(deps).invoke(
-        {"claim": claim, "uploads": list(uploads), "preextracted_pages": preextracted_pages or {}})
+        {"claim": claim, "uploads": list(uploads), "preextracted_pages": preextracted_pages or {}}
+    )
     verification = state["verification"]
     response = verification.response.model_copy(update={"modules": state["modules"]})
     return verification.model_copy(update={"response": response})
