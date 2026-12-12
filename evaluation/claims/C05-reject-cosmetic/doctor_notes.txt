@@ -1,0 +1,5 @@
+DOCTOR NOTES
+Patient name: Neha Gupta
+Diagnosis: Cosmetic concern
+Procedure: Rhinoplasty
+Elective cosmetic surgery requested by the patient.

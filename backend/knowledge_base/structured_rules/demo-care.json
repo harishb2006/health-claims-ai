@@ -98,6 +98,25 @@
         "unresolved_payable": null,
         "denied_payable": "0.00"
       }
+    },
+    {
+      "rule_id": "DC-R8",
+      "clause_id": "DC-8",
+      "kind": "non_medical",
+      "parameters": {
+        "excluded_keywords": [
+          "registration",
+          "documentation",
+          "attendant",
+          "visitor",
+          "food",
+          "beverage",
+          "toiletr",
+          "telephone",
+          "television",
+          "internet"
+        ]
+      }
     }
   ]
 }

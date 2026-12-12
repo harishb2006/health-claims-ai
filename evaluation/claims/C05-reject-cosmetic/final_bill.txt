@@ -1,0 +1,9 @@
+FINAL ITEMISED BILL
+Patient name: Neha Gupta
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-12
+Room charges                           8000.00
+Surgery charges                       32000.00
+Currency: INR
+Grand total: 40000.00

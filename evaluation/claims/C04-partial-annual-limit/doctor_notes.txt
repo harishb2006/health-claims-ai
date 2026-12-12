@@ -1,0 +1,5 @@
+DOCTOR NOTES
+Patient name: Rahul Nair
+Diagnosis: Kidney stone
+Procedure: Ureteroscopy
+Patient examined and treated. Recovery uneventful.

@@ -19,7 +19,7 @@ from .api.history import router as history_router
 from .api.health import router as health_router
 from .core.config import Settings
 from .pipeline.adjudication import PipelineDeps, default_transcriber, make_retriever
-from .schemas import AdjudicationResponse, ClaimIntake, PolicyClause
+from .schemas import AdjudicationResponse, ClaimIntake, ExtractedClaimEntities, PolicyClause
 from .services.claim_validator import KB
 from .services.embedding_service import GeminiEmbeddings
 from .services.retrieval_service import RetrievalError
@@ -142,7 +142,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
         # Validation errors may contain raw document text or identifiers.
         logger.warning("Request validation failed")
-        return JSONResponse(status_code=422, content={"detail": "Invalid request data"})
+        # Name only fields this service defines; never echo what the user typed.
+        known = {*ExtractedClaimEntities.model_fields, "entities", "claim_id", "narrative", "documents"}
+        problems = [f"{error['loc'][-1]}: {error['msg']}" for error in exc.errors()
+                    if error.get("loc") and error["loc"][-1] in known]
+        detail = "Invalid request data" + (f". {'; '.join(problems[:5])}" if problems else "")
+        return JSONResponse(status_code=422, content={"detail": detail})
 
     return application
 

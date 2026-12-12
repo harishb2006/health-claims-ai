@@ -281,6 +281,14 @@ class ApiIntegrationTests(unittest.TestCase):
             self.assertEqual([s.code for s in parsed.fraud_signals], ["conflicting_billed_amount"])
             self.assertEqual(os.listdir(tmp_uploads), [])
 
+    def test_a_bad_amount_is_named_without_echoing_it(self):
+        with TestClient(self.app) as client:
+            reply = client.post("/api/v1/claims/adjudicate",
+                                json={"claim_id": "X", "entities": {"billed_amount": "45,000"}})
+            self.assertEqual(reply.status_code, 422)
+            self.assertIn("billed_amount", reply.json()["detail"])
+            self.assertNotIn("45,000", reply.json()["detail"])
+
     def test_malformed_input_and_upload_errors(self):
         client = self._with_deps(PipelineDeps(knowledge_base=KB))
 

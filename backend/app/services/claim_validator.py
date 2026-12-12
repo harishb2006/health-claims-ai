@@ -1,7 +1,7 @@
 import json
 import re
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from ..schemas import ExtractedClaimEntities, MissingInformation
@@ -10,6 +10,11 @@ from ..schemas.claim import FactEvidence, IntakeAssessment
 
 KB = Path(__file__).resolve().parents[2] / "knowledge_base"
 LIST_FIELDS = {"symptoms", "policy_terms"}
+MONEY_FIELDS = {"billed_amount", "prior_annual_payments", "preauth_amount"}
+DATE_FIELDS = {"enrolled_on", "service_start", "service_end"}
+# Free text where "Appendicitis" and "Acute appendicitis" describe the same thing.
+DESCRIPTIVE_FIELDS = {"diagnosis", "procedure", "provider"}
+EXACT_FIELDS = {"policy_id", "policy_version", "member_id"}
 QUESTIONS = {
     "policy_id": "Which policy covers this claim?",
     "service_start": "On what date did the service begin (YYYY-MM-DD)?",
@@ -28,10 +33,15 @@ DEMO_QUESTIONS = {
 def normalize(field, raw):
     if field in LIST_FIELDS:
         return raw
-    if field in {"enrolled_on", "service_start", "service_end"}:
-        # Ambiguous local dates must be confirmed rather than guessed.
+    if field in DATE_FIELDS:
+        # ISO dates and written month names are unambiguous. 03/04/2026 is not, so it is rejected.
+        for pattern in ("%d %B %Y", "%d %b %Y", "%d-%b-%Y"):
+            try:
+                return datetime.strptime(raw, pattern).date()
+            except ValueError:
+                pass
         return date.fromisoformat(raw)
-    if field in {"billed_amount", "prior_annual_payments"}:
+    if field in MONEY_FIELDS:
         if not re.fullmatch(r"(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d+)?", raw):
             raise ValueError("Unrecognized monetary amount")
         raw = raw.replace(",", "")
@@ -39,6 +49,18 @@ def normalize(field, raw):
         raw = {"₹": "INR", "€": "EUR"}.get(raw, raw.upper())
     value = ExtractedClaimEntities.model_validate({field: raw})
     return getattr(value, field)
+
+
+def comparison_key(field, value):
+    return value.casefold() if isinstance(value, str) and field not in EXACT_FIELDS else value
+
+
+def merge_values(field, values: dict) -> dict:
+    """Drop a description that is only a shorter form of another one."""
+    if field not in DESCRIPTIVE_FIELDS:
+        return values
+    return {key: value for key, value in values.items()
+            if not any(key != other and key in other for other in values)}
 
 
 def select_policy(facts, questions):
@@ -78,12 +100,15 @@ def assess(claim_id: str, evidence: list[FactEvidence], issues: list[MissingInfo
             except ValueError:
                 questions[field] = f"Please confirm the exact {field.replace('_', ' ')} in a standard format."
                 break
-            key = value.casefold() if isinstance(value, str) and field not in {"policy_id", "policy_version", "member_id"} else value
+            key = comparison_key(field, value)
             values.setdefault(key, value)
             if not item.uncertain:
                 confirmed.add(key)
         if field in questions:
             continue
+        values = merge_values(field, values)
+        if field in DESCRIPTIVE_FIELDS:
+            confirmed = {key for key in values if any(seen in key for seen in confirmed)}
         label = field.replace("_", " ")
         if field not in LIST_FIELDS and len(values) > 1:
             questions[field] = f"The sources disagree about {label}. Which value is correct?"

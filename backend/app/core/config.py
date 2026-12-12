@@ -18,10 +18,10 @@ class Settings(BaseSettings):
     mongodb_database: str = "claims_ai"
     app_name: str = Field(default="Claims AI", min_length=1)
     provider_api_key: SecretStr | None = Field(default=None, repr=False, exclude=True)
-    chat_provider: Literal["ollama", "gemini"] = "ollama"
+    chat_provider: Literal["ollama", "gemini"] = "gemini"
     ollama_model: str = Field(default="gemma4:e2b", min_length=1)
     ollama_url: str = "http://127.0.0.1:11434"
-    generation_model: str = Field(default="gemini-3.8-flash", min_length=1)
+    generation_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
     embedding_model: str = Field(default="gemini-embedding-2", min_length=1)
     embedding_dimensions: int = Field(default=768, gt=0)
     qdrant_url: str | None = None

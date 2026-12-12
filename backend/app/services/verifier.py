@@ -301,6 +301,8 @@ def verify_adjudication(
                 deductible_amount=rules.financial_breakdown.deductible_amount,
                 copay_amount=rules.financial_breakdown.copay_amount,
                 excluded_amount=rules.financial_breakdown.excluded_amount,
+                per_claim_cap_reduction=rules.financial_breakdown.per_claim_cap_reduction,
+                annual_cap_reduction=rules.financial_breakdown.annual_cap_reduction,
             )
             if rules.financial_breakdown is not None
             else None

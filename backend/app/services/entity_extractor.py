@@ -5,12 +5,13 @@ from langchain_core.exceptions import OutputParserException
 from pydantic import ValidationError
 
 from ..core.config import Settings
-from ..schemas import ClaimIntake, MissingInformation
+from ..schemas import ClaimIntake, DocumentType, MissingInformation
 from ..schemas.claim import FactEvidence, IntakeAssessment, ModelExtraction, QuotedFact
+from .bill_parser import parse_line_items
 from .estimate_intake import EstimateContext, separate_estimate_pages
 from .chat_model import chat_model
-from .claim_validator import assess
-from .document_processor import MAX_CHARS, MAX_PAGES, PageText
+from .claim_validator import MONEY_FIELDS, assess
+from .document_processor import MAX_CHARS, MAX_CLAIM_PAGES, PageText
 
 
 # Small models sometimes copy a currency-qualified total into a single field.
@@ -22,7 +23,7 @@ QUALIFIED_TOTAL = re.compile(
     rf"(?P<first>{NUMBER_TOKEN})\s*(?P<suffix>{MONEY_TOKEN}))"
 )
 
-CHUNK_CHARS = 3500
+CHUNK_CHARS = 12000  # large enough for a whole document, to stay inside provider rate limits
 CHUNK_OVERLAP = 200
 
 
@@ -71,8 +72,13 @@ def _chunk_text(text: str, max_chars: int = CHUNK_CHARS, overlap: int = CHUNK_OV
 BILL_LABELS = {
     "policy id": "policy_id", "policy version": "policy_version", "member id": "member_id",
     "service date": "service_start", "service start": "service_start", "service end": "service_end",
+    "admission date": "service_start", "date of admission": "service_start",
+    "discharge date": "service_end", "date of discharge": "service_end",
+    "patient name": "patient_name", "hospital": "provider",
+    "approved amount": "preauth_amount", "estimated amount": "preauth_amount",
+    "pre-authorised amount": "preauth_amount", "pre-authorized amount": "preauth_amount",
     "enrolled on": "enrolled_on", "active member": "active_member", "elective cosmetic": "elective_cosmetic",
-    "service category": "procedure", "procedure": "procedure", "claim type": "claim_type",
+    "service category": "claim_type", "procedure": "procedure", "claim type": "claim_type",
     "diagnosis": "diagnosis", "currency": "currency", "grand total": "billed_amount",
     "total billed amount": "billed_amount", "billed amount": "billed_amount",
     "prior annual payments": "prior_annual_payments",
@@ -80,7 +86,7 @@ BILL_LABELS = {
 
 
 def _bill_segments(text):
-    """Extract standalone scalar labels and preserve contiguous free text for the model."""
+    """Read "Label: value" lines directly and hand the rest of the page to the model in one piece."""
     prose = []
     for line in text.splitlines():
         label, sep, raw = line.partition(":")
@@ -90,18 +96,16 @@ def _bill_segments(text):
             prose.append(line)
             continue
         # A complex or qualified statement still needs contextual interpretation.
-        if field in {"billed_amount", "prior_annual_payments"}:
+        if field in MONEY_FIELDS:
             scalar = re.fullmatch(NUMBER_TOKEN, value) or QUALIFIED_TOTAL.fullmatch(value)
-        elif field in {"procedure", "claim_type", "diagnosis"}:
-            scalar = re.fullmatch(r"[\w][\w /-]{0,79}", value)
+        elif field in {"procedure", "claim_type", "diagnosis", "patient_name", "provider",
+                       "service_start", "service_end", "enrolled_on"}:
+            scalar = re.fullmatch(r"[\w][\w .,'/-]{0,79}", value)
         else:
             scalar = re.fullmatch(r"[\w./-]+", value)
         if not scalar:
             prose.append(line)
             continue
-        if prose:
-            yield "\n".join(prose), None
-            prose.clear()
         yield line, QuotedFact(field=field, value=value, excerpt=line, uncertain=False)
     if prose:
         yield "\n".join(prose), None
@@ -164,6 +168,18 @@ def model_extractor(settings: Settings) -> Callable:
     return invoke
 
 
+def _field_for_document(document_type, field: str) -> str | None:
+    """Decide what a fact means in this kind of document. None means: do not use it."""
+    if document_type == DocumentType.PREAUTH:
+        # A pre-auth states what was requested, not what was finally billed or when.
+        if field in {"service_start", "service_end"}:
+            return None
+        return "preauth_amount" if field == "billed_amount" else field
+    if document_type == DocumentType.DOCTOR_NOTES and field in {"billed_amount", "currency", "preauth_amount"}:
+        return None
+    return field
+
+
 def extract_claim(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | None = None,
                   *, extract: Callable | None = None) -> IntakeAssessment:
     """Reconcile the form with narrative and per-document M03 page results."""
@@ -176,27 +192,35 @@ def extract_claim(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | 
 
     sources = []
     if claim.narrative:
-        sources.append(("narrative", None, None, claim.narrative, False))
+        sources.append(("narrative", None, [PageText(1, claim.narrative, "native", False)]))
     pages = pages or {}
     ids = [doc.document_id for doc in claim.documents or []]
     if len(set(ids)) != len(ids) or set(pages) - set(ids):
         raise ValueError("Extracted pages must reference unique declared document IDs")
     estimate_context = EstimateContext()
     has_estimate = False
-    if (sum(len(p) for p in pages.values()) > MAX_PAGES or
+    if (sum(len(p) for p in pages.values()) > MAX_CLAIM_PAGES or
             sum(len(page.text) for group in pages.values() for page in group) + len(claim.narrative or "") > MAX_CHARS):
         raise ValueError("Claim exceeds the supported extraction size")
+    types = {doc.document_id: doc.document_type for doc in claim.documents or []}
+    billed_lines = set()  # (document, line item name); the bill parser handles these, not the model
     for doc_id in ids:
         doc_pages = pages.get(doc_id, ())
+        if types.get(doc_id) == DocumentType.FINAL_BILL:
+            billed_lines |= {(doc_id, item.description.casefold()) for item in parse_line_items(doc_pages)}
+        issue_field = f"{doc_id}_document" if types.get(doc_id) else doc_id
         if not doc_pages:
-            issues.append(MissingInformation(field=doc_id, reason="Please supply the declared document or its text."))
-        provisional, doc_pages = separate_estimate_pages(doc_id, doc_pages, estimate_context)
-        has_estimate |= provisional
+            issues.append(MissingInformation(field=issue_field, reason="Please supply the declared document or its text."))
+        # A pre-auth is expected to be an estimate; other documents that are one need the final bill.
+        if types.get(doc_id) != DocumentType.PREAUTH:
+            provisional, doc_pages = separate_estimate_pages(doc_id, doc_pages, estimate_context)
+            has_estimate |= provisional
+        readable = [page for page in doc_pages if page.text.strip()]
+        if readable:
+            sources.append(("document", doc_id, readable))
         for page in doc_pages:
-            if page.text.strip():
-                sources.append(("document", doc_id, page.page, page.text, page.uncertain))
-            else:
-                issues.append(MissingInformation(field=doc_id, reason=f"Please provide a readable copy of page {page.page}."))
+            if not page.text.strip():
+                issues.append(MissingInformation(field=issue_field, reason=f"Please provide a readable copy of page {page.page}."))
 
     def observations(text, source):
         nonlocal extract
@@ -211,12 +235,17 @@ def extract_claim(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | 
                     yield chunk, ModelExtraction.model_validate(extract(chunk)).facts
 
     seen_facts: set[tuple[str, str | None, int | None, str, str, str]] = set()
-    for source, doc_id, number, text, uncertain in sources:
+    for source, doc_id, source_pages in sources:
+        text = "\n".join(page.text for page in source_pages)
         try:
             for chunk, observed in observations(text, source):
                 for fact in observed:
                     if not _quote_matches(fact.value, fact.excerpt, chunk):
                         raise ExtractionError("Extraction returned a fact without a matching source quote")
+                    # Attribute the fact to the page that holds its quote.
+                    page = next((p for p in source_pages
+                                 if _normalize_ws(fact.excerpt) in _normalize_ws(p.text)), source_pages[0])
+                    number = page.page if source == "document" else None
                     dedup_key = (
                         source,
                         doc_id,
@@ -228,22 +257,26 @@ def extract_claim(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]] | 
                     if dedup_key in seen_facts:
                         continue
                     seen_facts.add(dedup_key)
+                    field = _field_for_document(types.get(doc_id), fact.field.value)
+                    if field is None or (field in {"procedure", "claim_type", "diagnosis", "symptoms"}
+                                         and (doc_id, fact.value.strip().casefold()) in billed_lines):
+                        continue
                     item = FactEvidence(
-                        **fact.model_dump(exclude={"uncertain"}),
+                        **(fact.model_dump(exclude={"uncertain"}) | {"field": field}),
                         source=source,
                         document_id=doc_id,
                         page=number,
-                        uncertain=uncertain or fact.uncertain,
+                        uncertain=page.uncertain or fact.uncertain,
                     )
                     total = (
                         QUALIFIED_TOTAL.fullmatch(item.value)
-                        if item.field in {"billed_amount", "prior_annual_payments"}
+                        if item.field in MONEY_FIELDS
                         else None
                     )
                     if total:
                         amount = total["amount"] or total["first"]
                         currency = total["prefix"] or total["suffix"]
-                        if item.field == "billed_amount":
+                        if item.field != "prior_annual_payments":
                             evidence.append(FactEvidence(**(item.model_dump() | {"field": "currency", "value": currency})))
                         item = item.model_copy(update={"value": amount})
                     evidence.append(item)

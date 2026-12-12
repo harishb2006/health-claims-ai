@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from . import ExtractedClaimEntities, MissingInformation, Schema, Text
+from . import BillLineItem, ExtractedClaimEntities, MissingInformation, Schema, Text
 
 
 # Keep the structured-output allowlist aligned with the intake contract.
@@ -37,3 +37,4 @@ class IntakeAssessment(Schema):
     applicable_policy_version: Text | None
     evidence: list[FactEvidence]
     clarifications: list[MissingInformation]
+    line_items: list[BillLineItem] = Field(default_factory=list)

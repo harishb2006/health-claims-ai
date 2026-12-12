@@ -1,0 +1,5 @@
+DOCTOR NOTES
+Patient name: Sanjay Kumar
+Diagnosis: Gallstones
+Procedure: Cholecystectomy
+Patient examined and treated. Recovery uneventful.

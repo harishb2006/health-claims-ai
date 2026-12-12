@@ -1,0 +1,5 @@
+DOCTOR NOTES
+Patient name: Deepak Verma
+Diagnosis: Pneumonia
+Procedure: Oxygen therapy
+Patient examined and treated. Recovery uneventful.

@@ -79,12 +79,12 @@ class IngestionTests(unittest.TestCase):
                 return [[1.0, 0.5] for _ in texts]
             def snapshot():
                 return {p.id: p.payload for p in client.scroll("kb", limit=100)[0]}
-            self.assertEqual(index_policies(client, "kb", ROOT, embed, 2), 12)
+            self.assertEqual(index_policies(client, "kb", ROOT, embed, 2), 13)
             first = snapshot()
             index_policies(client, "kb", ROOT, embed, 2)
             self.assertEqual(first, snapshot())
-            self.assertEqual(len(first), 12)
-            self.assertEqual(sum(p["binding"] for p in first.values()), 8)
+            self.assertEqual(len(first), 13)
+            self.assertEqual(sum(p["binding"] for p in first.values()), 9)
             with self.assertRaises(ValueError):
                 index_policies(client, "kb", ROOT, embed, 3)
             with self.assertRaises(ValueError):

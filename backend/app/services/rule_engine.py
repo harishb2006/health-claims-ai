@@ -7,7 +7,10 @@ from pathlib import Path
 from ..schemas import Decision, FraudSignal, MissingInformation, PolicyCitation, RuleEvaluationResult
 from ..schemas.claim import IntakeAssessment
 from ..schemas.rules import PaymentBreakdown, RuleAssessment
-from .claim_validator import KB, normalize
+from .claim_validator import KB, comparison_key, merge_values, normalize
+
+
+FINANCIAL_KINDS = {"non_medical", "member_share", "limits", "decision"}
 
 
 class PolicyDataError(RuntimeError):
@@ -54,6 +57,7 @@ def _demo_rules(root, policy_id, version):
             "member_share": {"currency", "deductible", "copay_fraction", "copay_rounding", "minor_unit"},
             "limits": {"per_claim", "annual_per_member", "period", "prior_payments_required"},
             "decision": {"precedence", "payment_order", "unresolved_payable", "denied_payable"},
+            "non_medical": {"excluded_keywords"},
         }
         if set(by_kind) != set(expected_parameters):
             raise UnsupportedTerms("Unsupported mandatory rule set.")
@@ -99,18 +103,20 @@ def _demo_rules(root, policy_id, version):
 
 def _review_signals(evidence):
     signals = []
-    for field in ("billed_amount", "service_start", "service_end"):
-        values = set()
+    for field in ("billed_amount", "service_start", "service_end", "diagnosis", "procedure",
+                  "patient_name", "member_id"):
+        values = {}
         ids = []
         for index, item in enumerate(evidence):
             if item.field != field or item.uncertain:
                 continue
             try:
-                values.add(normalize(field, item.value))
+                value = normalize(field, item.value)
             except ValueError:
                 continue
+            values[comparison_key(field, value)] = value
             ids.append(f"evidence[{index}]")
-        if len(values) > 1:
+        if len(merge_values(field, values)) > 1:
             signals.append(FraudSignal(code=f"conflicting_{field}", evidence_ids=ids,
                                        description=f"Sources report different {field.replace('_', ' ')} values."))
     return signals
@@ -224,8 +230,16 @@ def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> Ru
         record("decision", "unknown", result.reasoning)
         return result
 
-    deductible = min(bill, Decimal(share["deductible"][service]))
-    balance = bill - deductible
+    keywords = terms["non_medical"]["excluded_keywords"]
+    non_medical = [item for item in intake.line_items
+                   if any(word in item.description.casefold() for word in keywords)]
+    excluded = sum((item.amount for item in non_medical), Decimal(0))
+    if excluded > bill or not _whole_paise(excluded):
+        # Items that exceed the bill cannot be trusted; the fraud check reports the mismatch.
+        non_medical, excluded = [], Decimal(0)
+    eligible_bill = bill - excluded
+    deductible = min(eligible_bill, Decimal(share["deductible"][service]))
+    balance = eligible_bill - deductible
     copay = (balance * Decimal(share["copay_fraction"][service])).quantize(
         Decimal(share["minor_unit"]), rounding=ROUND_HALF_UP)
     after_share = balance - copay
@@ -234,12 +248,28 @@ def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> Ru
     payable = min(capped, remaining)
     result.approved_amount = payable
     result.financial_breakdown = PaymentBreakdown(deductible_amount=deductible, copay_amount=copay,
-        excluded_amount=Decimal(0), per_claim_cap_reduction=after_share - capped,
+        excluded_amount=excluded, per_claim_cap_reduction=after_share - capped,
         annual_cap_reduction=capped - payable, remaining_before_claim=remaining)
     result.decision = Decision.APPROVE if payable == bill else Decision.REJECT if payable == 0 else Decision.PARTIALLY_APPROVE
     result.reasoning = f"Policy member share and limits leave {payable:.2f} {facts.currency} payable on {bill:.2f} billed."
     result.review_required = bool(signals)
+    if non_medical:
+        listed = ", ".join(f"{item.description} {item.amount:.2f}" for item in non_medical)
+        record("non_medical", "pass", f"Removed non-medical items of {excluded:.2f}: {listed}.")
     record("member_share", "pass", f"Applied deductible {deductible:.2f} then copay {copay:.2f}.")
     record("limits", "pass", f"Per-claim limit leaves {capped:.2f}; annual balance is {remaining:.2f}.")
     record("decision", "pass", result.reasoning)
     return result
+
+
+def rule_ids_of_kind(knowledge_base: Path, intake: IntakeAssessment, kinds: set[str]) -> set[str]:
+    """IDs of the applicable policy's rules of the given kinds (used to group results for display)."""
+    facts = intake.entities
+    version = intake.applicable_policy_version or facts.policy_version
+    if facts.policy_id != "DEMO-CARE" or not version:
+        return set()
+    try:
+        rules, _ = _demo_rules(knowledge_base, facts.policy_id, version)
+    except UnsupportedTerms:
+        return set()
+    return {rule["rule_id"] for kind, rule in rules.items() if kind in kinds}

@@ -1,0 +1,5 @@
+DOCTOR NOTES
+Patient name: Kiran Reddy
+Diagnosis: Typhoid fever
+Procedure: Antibiotic therapy
+Patient examined and treated. Recovery uneventful.

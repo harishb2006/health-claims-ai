@@ -13,7 +13,8 @@ from .chat_model import chat_model
 from ..core.config import Settings
 
 MAX_BYTES = 5 * 1024 * 1024
-MAX_PAGES = 12
+MAX_PAGES = 12  # per document
+MAX_CLAIM_PAGES = 30  # all documents of one claim
 MAX_PIXELS = 8_000_000
 MAX_CHARS = 100_000
 PDF_LOCK = threading.Lock()  # PDFium requires serialized calls across threads.

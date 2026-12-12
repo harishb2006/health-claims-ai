@@ -1,0 +1,5 @@
+DOCTOR NOTES
+Patient name: Meena Iyer
+Diagnosis: Dengue fever
+Procedure: Intravenous fluid therapy
+Patient examined and treated. Recovery uneventful.

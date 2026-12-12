@@ -40,6 +40,8 @@ class StageProgress(BaseModel):
 class ClaimSummary(BaseModel):
     id: str
     claim_id: str
+    patient_name: str | None = None
+    provider: str | None = None
     created_at: datetime
     adjudication_status: Literal["pending", "processing", "completed", "failed"] = "completed"
     progress: int = 100
@@ -169,6 +171,8 @@ async def create_claim(request: Request) -> SavedClaim:
     saved = SavedClaim(
         id=record_id,
         claim_id=claim.claim_id,
+        patient_name=entities.patient_name if entities else None,
+        provider=entities.provider if entities else None,
         created_at=datetime.now(timezone.utc),
         adjudication_status="pending",
         progress=0,

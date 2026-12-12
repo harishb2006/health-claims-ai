@@ -187,7 +187,7 @@ class HistoryApiTests(unittest.TestCase):
             self.assertEqual(created.status_code, 201, created.text)
             initial = created.json()
             self.assertEqual(initial["adjudication_status"], "pending")
-            self.assertEqual(len(initial["steps"]), 6)
+            self.assertEqual(len(initial["steps"]), 9)
 
             saved = _wait_for_terminal(client, initial["id"])
             self.assertEqual(saved["adjudication_status"], "completed")

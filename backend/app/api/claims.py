@@ -422,6 +422,11 @@ async def parse_adjudicate_request(request: Request) -> tuple[ClaimIntake, list[
 def describe_pipeline_error(exc: Exception) -> tuple[int, str]:
     if isinstance(exc, TimeoutError):
         return 504, "Claim adjudication timed out."
+    cause = exc
+    while cause is not None:
+        if "RESOURCE_EXHAUSTED" in str(cause):
+            return 429, "The AI provider's rate limit was reached. Wait a minute and adjudicate again."
+        cause = cause.__cause__
     if isinstance(exc, ValueError):
         status = 413 if "oversized" in str(exc).lower() else 400
         return status, str(exc)

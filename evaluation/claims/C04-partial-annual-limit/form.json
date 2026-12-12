@@ -1,0 +1,37 @@
+{
+  "claim_id": "C04-partial-annual-limit",
+  "require_documents": true,
+  "entities": {
+    "policy_id": "DEMO-CARE",
+    "patient_name": "Rahul Nair",
+    "provider": "Green Valley Hospital",
+    "claim_type": "inpatient",
+    "procedure": "Ureteroscopy",
+    "diagnosis": "Kidney stone",
+    "service_start": "2026-03-10",
+    "service_end": "2026-03-12",
+    "active_member": true,
+    "enrolled_on": "2026-01-01",
+    "elective_cosmetic": false,
+    "prior_annual_payments": "90000.00",
+    "billed_amount": "20000.00",
+    "currency": "INR"
+  },
+  "documents": [
+    {
+      "document_id": "preauth",
+      "document_type": "preauth",
+      "file_name": "preauth.txt"
+    },
+    {
+      "document_id": "final_bill",
+      "document_type": "final_bill",
+      "file_name": "final_bill.txt"
+    },
+    {
+      "document_id": "doctor_notes",
+      "document_type": "doctor_notes",
+      "file_name": "doctor_notes.txt"
+    }
+  ]
+}
