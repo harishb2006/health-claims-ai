@@ -1,0 +1,10 @@
+FINAL ITEMISED BILL
+Patient name: Arjun Pillai
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-12
+Room charges                           3000.00
+Procedure charges                      6000.00
+Medicines                              1000.00
+Currency: INR
+Grand total: 10000.00

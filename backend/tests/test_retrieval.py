@@ -18,7 +18,7 @@ FIXTURES = [("covered categories emergency treatment", "DC-2"),
 
 def embed(texts):
     # Deterministic stand-in only for the provider. Both Qdrant searches are real.
-    return [[float(word in text.lower()) for word in ("categories", "cosmetic", "elapsed", "copay")]
+    return [[float(word in text.lower()) for word in ("categories", "cosmetic", "elapsed", "copay", "elective")]
             + [0.1, float("astronomy" in text.lower())] for text in texts]
 
 
@@ -26,7 +26,7 @@ class RetrievalTests(unittest.TestCase):
     def setUp(self):
         self.client = QdrantClient(":memory:")
         self.addCleanup(self.client.close)
-        index_policies(self.client, "kb", KB, embed, 6)
+        index_policies(self.client, "kb", KB, embed, 7)
 
     def search(self, text, policy="DEMO-CARE", version="2026.1", **kwargs):
         claim = ClaimIntake(claim_id="C1", entities=ExtractedClaimEntities(procedure=text))

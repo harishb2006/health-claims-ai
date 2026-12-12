@@ -1,0 +1,35 @@
+# Render Blueprint for the backend API (frontend is on Vercel). See docs/DEPLOY.md.
+services:
+  - type: web
+    name: claims-ai-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # Secrets: Render asks for these when the Blueprint is created; never commit their values.
+      - key: CLAIMS_PROVIDER_API_KEY
+        sync: false
+      - key: CLAIMS_MONGODB_URI
+        sync: false
+      - key: CLAIMS_CORS_ORIGINS
+        sync: false
+      - key: CLAIMS_CHAT_PROVIDER
+        value: gemini
+      - key: CLAIMS_GENERATION_MODEL
+        value: gemini-3.5-flash-lite
+      - key: CLAIMS_EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: CLAIMS_EMBEDDING_DIMENSIONS
+        value: "768"
+      - key: CLAIMS_MONGODB_DATABASE
+        value: claims_ai
+      - key: CLAIMS_TRUST_FORWARDED_FOR
+        value: "true"
+      - key: CLAIMS_RATE_LIMIT_REQUESTS
+        value: "10"
+      - key: CLAIMS_RATE_LIMIT_WINDOW_SECONDS
+        value: "60"

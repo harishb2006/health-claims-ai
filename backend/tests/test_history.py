@@ -11,7 +11,7 @@ from pymongo.errors import PyMongoError
 
 from backend.app.core.config import Settings
 from backend.app.main import create_app
-from backend.app.pipeline.adjudication import PipelineDeps
+from backend.app.pipeline.adjudication import PIPELINE_STAGES, PipelineDeps
 from backend.app.schemas import ClaimIntake, Decision
 from backend.app.services.rules.facts import KB
 from backend.app.services.llm.extractor import extract_claim
@@ -186,7 +186,7 @@ class HistoryApiTests(unittest.TestCase):
             self.assertEqual(created.status_code, 201, created.text)
             initial = created.json()
             self.assertEqual(initial["adjudication_status"], "pending")
-            self.assertEqual(len(initial["steps"]), 9)
+            self.assertEqual(len(initial["steps"]), len(PIPELINE_STAGES))
 
             saved = _wait_for_terminal(client, initial["id"])
             self.assertEqual(saved["adjudication_status"], "completed")

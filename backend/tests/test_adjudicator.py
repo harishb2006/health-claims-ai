@@ -121,7 +121,7 @@ class LiveAdjudicationTest(unittest.TestCase):
     def test_four_synthetic_decisions(self):
         client = QdrantClient(":memory:")
         self.addCleanup(client.close)
-        index_policies(client, "kb", KB, embed, 6)
+        index_policies(client, "kb", KB, embed, 7)
         for intake, rules, expected in cases():
             with self.subTest(decision=expected["decision"]):
                 claim = ClaimIntake(claim_id=intake.claim_id, entities=intake.entities)

@@ -17,18 +17,42 @@ from pymongo import AsyncMongoClient
 from pymongo.errors import PyMongoError
 from qdrant_client import QdrantClient
 
+import anyio
+
 from .api.claims import router as claims_router
+from .api.rate_limit import RateLimiter, rate_limit_middleware
 from .api.policies import router as policies_router
 from .api.health import router as health_router
 from .api.samples import router as samples_router
 from .core.config import Settings
 from .pipeline.adjudication import PipelineDeps, default_transcriber, make_retriever
 from .schemas import AdjudicationResponse, ClaimIntake, ExtractedClaimEntities, PolicyClause
+from .services.llm.clinical_review import live_reviewer
+from .services.rag.exclusion_screen import live_screen
+from .services.llm.explainer_agent import live_agent
 from .services.rules.facts import KB
 from .services.rag.embeddings import GeminiEmbeddings
+from .services.rag.indexer import index_policies
 from .services.rag.retriever import RetrievalError
 
 logger = logging.getLogger(__name__)
+startup_log = logging.getLogger("uvicorn.error")  # shown in the server log by default
+
+
+def _build_index(client: QdrantClient, collection: str, embeddings: GeminiEmbeddings) -> bool:
+    """Index the knowledge base into an empty local store. A failure leaves search off, not the app down."""
+    try:
+        count = index_policies(client, collection, KB, embeddings.embed, embeddings.dimensions)
+        startup_log.info("Indexed %d policy records into %s", count, collection)
+        return True
+    except Exception as exc:  # provider or disk failure: start without retrieval
+        startup_log.error("Startup indexing failed (%s); policy search is disabled until restart", type(exc).__name__)
+        try:
+            if client.collection_exists(collection):
+                client.delete_collection(collection)  # never keep a half-built index
+        except Exception:
+            pass
+        return False
 
 
 def _missing_embedding_retriever(claim, policy_id, policy_version):
@@ -76,7 +100,11 @@ async def lifespan(app: FastAPI):
                 qdrant_client = QdrantClient(path=str(local_path))
                 embeddings = GeminiEmbeddings(settings)
                 app.state.qdrant_lock = threading.Lock()
-                if qdrant_client.collection_exists(settings.qdrant_collection):
+                ready = qdrant_client.collection_exists(settings.qdrant_collection)
+                if not ready and settings.auto_index:
+                    ready = await anyio.to_thread.run_sync(
+                        _build_index, qdrant_client, settings.qdrant_collection, embeddings)
+                if ready:
                     retriever = make_retriever(qdrant_client, settings.qdrant_collection, embeddings.embed)
 
         app.state.qdrant_client = qdrant_client
@@ -84,6 +112,9 @@ async def lifespan(app: FastAPI):
         app.state.pipeline_deps = PipelineDeps(
             transcribe=default_transcriber(settings),
             retrieve=retriever,
+            review_claim=live_reviewer(settings),
+            screen_exclusions=live_screen(settings),
+            explain_agent=live_agent(settings),
             knowledge_base=KB,
         )
         yield
@@ -108,6 +139,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Accept"],
     )
+
+    limiter = RateLimiter(cfg.rate_limit_requests, cfg.rate_limit_window_seconds)
+    application.middleware("http")(rate_limit_middleware(limiter, cfg.trust_forwarded_for))
 
     application.include_router(health_router)
     application.include_router(samples_router)

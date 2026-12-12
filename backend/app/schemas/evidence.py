@@ -4,7 +4,7 @@ binding=False marks a historical example: advisory context, never a policy claus
 """
 from typing import Literal
 
-from . import RetrievedEvidence, Text
+from . import RetrievedEvidence, Schema, Text
 
 
 class RankedEvidence(RetrievedEvidence):
@@ -18,3 +18,11 @@ class RankedEvidence(RetrievedEvidence):
     source_url: Text | None = None
     dense_score: float | None = None
     bm25_score: float | None = None
+
+
+class ExclusionVerdict(Schema):
+    """The model's reading of one retrieved exclusion clause against this claim (RAG exclusion screen)."""
+
+    clause_id: Text
+    verdict: Literal["applies", "unclear", "not_applicable"]
+    claim_quote: Text

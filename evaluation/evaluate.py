@@ -22,7 +22,7 @@ from backend.app.services.rules.facts import KB
 from backend.app.services.rules.verifier import _load_kb_sources, _verify_citation
 
 EVAL_DIR = Path(__file__).resolve().parent
-PAUSE_SECONDS = 20  # the Gemini free tier allows 15 requests a minute
+PAUSE_SECONDS = 45  # up to ~10 model calls per claim; the Gemini free tier allows 15 a minute
 OUTCOMES = [d.value for d in Decision]
 PAID = {"Approve", "Partially Approve"}
 

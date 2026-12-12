@@ -39,7 +39,10 @@ class KnowledgeBaseTests(unittest.TestCase):
                 clauses.add(parsed.clause_id)
             rule_ids = [r["rule_id"] for r in rules["rules"]]
             self.assertEqual(len(rule_ids), len(set(rule_ids)))
-            self.assertEqual({r["clause_id"] for r in rules["rules"]}, clauses)
+            linked = {r["clause_id"] for r in rules["rules"]}
+            linked |= {item["clause_id"] for r in rules["rules"] if r["kind"] == "listed_exclusions"
+                       for item in r["parameters"]["exclusions"]}
+            self.assertEqual(linked, clauses)
             files.update([entry["document"], entry["rules"]])
         self.assertEqual(files, {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*.json")})
 

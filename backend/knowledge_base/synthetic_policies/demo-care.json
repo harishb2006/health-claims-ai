@@ -46,6 +46,66 @@
       "clause_id": "DC-8",
       "section": "Non-medical expenses",
       "text": "Non-medical expenses are not payable: registration and documentation charges, attendant and visitor charges, food and beverages, toiletries, telephone, television and internet charges. Remove them from the itemised bill before applying the deductible, copay and limits."
+    },
+    {
+      "clause_id": "DC-9",
+      "section": "Specific exclusions",
+      "text": "Dental treatment of any kind is not covered, including examination, fillings, extraction of teeth, treatment of the tooth pulp or root, dentures and dental implants, unless it is needed because of an accidental injury treated in the emergency department."
+    },
+    {
+      "clause_id": "DC-10",
+      "section": "Specific exclusions",
+      "text": "Treatment of infertility and assisted conception is not covered, including in-vitro fertilisation, intrauterine insemination, surrogacy and related investigations or medicines."
+    },
+    {
+      "clause_id": "DC-11",
+      "section": "Specific exclusions",
+      "text": "Surgery or treatment for weight reduction or obesity is not covered, including bariatric surgery, gastric banding and gastric bypass, whatever the body mass index."
+    },
+    {
+      "clause_id": "DC-12",
+      "section": "Specific exclusions",
+      "text": "Correction of eyesight is not covered: spectacles, contact lenses, laser vision correction such as LASIK, and refractive surgery for short or long sight."
+    },
+    {
+      "clause_id": "DC-13",
+      "section": "Specific exclusions",
+      "text": "Hearing aids, their fitting and their batteries are not covered, nor are cochlear implants."
+    },
+    {
+      "clause_id": "DC-14",
+      "section": "Specific exclusions",
+      "text": "Experimental, investigational or unproven treatment is not covered, including treatment given as part of a clinical trial."
+    },
+    {
+      "clause_id": "DC-15",
+      "section": "Specific exclusions",
+      "text": "Treatment of intentional self-inflicted injury or attempted suicide is not covered."
+    },
+    {
+      "clause_id": "DC-16",
+      "section": "Specific exclusions",
+      "text": "Treatment arising from the misuse of alcohol, drugs or other substances is not covered, including de-addiction and detoxification programmes."
+    },
+    {
+      "clause_id": "DC-17",
+      "section": "Specific exclusions",
+      "text": "Cosmetic skin and hair treatment is not covered, including laser hair removal, acne scar revision, chemical peels, hair transplant and treatment of baldness."
+    },
+    {
+      "clause_id": "DC-18",
+      "section": "Specific exclusions",
+      "text": "Durable medical equipment for use outside the hospital is not covered, such as wheelchairs, walkers, home oxygen concentrators, CPAP machines and orthopaedic braces bought for home use."
+    },
+    {
+      "clause_id": "DC-19",
+      "section": "Specific exclusions",
+      "text": "Vitamins, tonics, nutritional supplements and health drinks are not covered unless prescribed to treat a diagnosed deficiency during the admission."
+    },
+    {
+      "clause_id": "DC-20",
+      "section": "Specific exclusions",
+      "text": "Admission primarily for rest, convalescence, rehabilitation or general health check-up, without active treatment of an illness or injury, is not covered."
     }
   ]
 }

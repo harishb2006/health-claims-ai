@@ -1,0 +1,8 @@
+PRE-AUTHORISATION REQUEST
+Patient name: Lakshmi Das
+Policy ID: DEMO-CARE
+Hospital: Green Valley Hospital
+Claim type: inpatient
+Procedure: Root canal treatment
+Diagnosis: Irreversible pulpitis
+Approved amount: INR 11000.00

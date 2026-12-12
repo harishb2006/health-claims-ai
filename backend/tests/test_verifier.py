@@ -41,7 +41,7 @@ class VerifierTests(unittest.TestCase):
     def test_four_outcomes_verify_end_to_end_with_retrieval(self):
         client = QdrantClient(":memory:")
         self.addCleanup(client.close)
-        index_policies(client, "kb", KB, embed, 6)
+        index_policies(client, "kb", KB, embed, 7)
 
         rule_ids = ["DC-R2", "DC-R5", "DC-R3", "DC-R6"]
         for (intake, rules, expected), rule_id in zip(cases(), rule_ids, strict=True):
@@ -414,7 +414,7 @@ class LiveVerificationTest(unittest.TestCase):
     def test_four_synthetic_decisions_verified(self):
         client = QdrantClient(":memory:")
         self.addCleanup(client.close)
-        index_policies(client, "kb", KB, embed, 6)
+        index_policies(client, "kb", KB, embed, 7)
         for intake, rules, expected in cases():
             with self.subTest(decision=expected["decision"]):
                 claim = ClaimIntake(claim_id=intake.claim_id, entities=intake.entities)

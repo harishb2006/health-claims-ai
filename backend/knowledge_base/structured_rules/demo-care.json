@@ -2,7 +2,9 @@
   "policy_id": "DEMO-CARE",
   "policy_version": "2026.1",
   "executable": true,
-  "review": {"bill_over_preauth_ratio": "1.10"},
+  "review": {
+    "bill_over_preauth_ratio": "1.10"
+  },
   "rules": [
     {
       "rule_id": "DC-R1",
@@ -117,6 +119,114 @@
           "telephone",
           "television",
           "internet"
+        ]
+      }
+    },
+    {
+      "rule_id": "DC-R9",
+      "clause_id": "DC-9",
+      "kind": "listed_exclusions",
+      "parameters": {
+        "exclusions": [
+          {
+            "clause_id": "DC-9",
+            "terms": [
+              "dental",
+              "tooth extraction",
+              "dentures",
+              "dental implant"
+            ]
+          },
+          {
+            "clause_id": "DC-10",
+            "terms": [
+              "infertility",
+              "ivf",
+              "in-vitro fertilisation",
+              "in vitro fertilization",
+              "iui",
+              "surrogacy"
+            ]
+          },
+          {
+            "clause_id": "DC-11",
+            "terms": [
+              "bariatric",
+              "gastric bypass",
+              "gastric banding",
+              "obesity surgery"
+            ]
+          },
+          {
+            "clause_id": "DC-12",
+            "terms": [
+              "lasik",
+              "spectacles",
+              "contact lens",
+              "refractive surgery"
+            ]
+          },
+          {
+            "clause_id": "DC-13",
+            "terms": [
+              "hearing aid",
+              "cochlear implant"
+            ]
+          },
+          {
+            "clause_id": "DC-14",
+            "terms": [
+              "experimental",
+              "clinical trial"
+            ]
+          },
+          {
+            "clause_id": "DC-15",
+            "terms": [
+              "self-inflicted",
+              "attempted suicide"
+            ]
+          },
+          {
+            "clause_id": "DC-16",
+            "terms": [
+              "de-addiction",
+              "detoxification",
+              "alcohol dependence"
+            ]
+          },
+          {
+            "clause_id": "DC-17",
+            "terms": [
+              "hair transplant",
+              "laser hair removal",
+              "baldness",
+              "chemical peel"
+            ]
+          },
+          {
+            "clause_id": "DC-18",
+            "terms": [
+              "wheelchair",
+              "cpap",
+              "oxygen concentrator"
+            ]
+          },
+          {
+            "clause_id": "DC-19",
+            "terms": [
+              "tonic",
+              "health drink"
+            ]
+          },
+          {
+            "clause_id": "DC-20",
+            "terms": [
+              "rest cure",
+              "convalescence",
+              "health check-up"
+            ]
+          }
         ]
       }
     }

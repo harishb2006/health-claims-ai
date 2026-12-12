@@ -290,6 +290,17 @@ def verify_adjudication(
     elif not rules.rule_results and (draft.rationale_rule_ids or verified_citations):
         issues.append("Unresolved policy cannot carry rule rationale or binding citations.")
 
+    # A clause the policy search flagged as a possible exclusion is the reason for the question,
+    # so it is always cited, whichever explanations the model picked.
+    flagged = {clause for signal in rules.fraud_signals if signal.code == "possible_policy_exclusion"
+               for clause in signal.evidence_ids or []}
+    for rule in rules.rule_results:
+        for citation in rule.policy_citations or []:
+            if (citation.clause_id in flagged and citation.clause_id not in seen_clauses
+                    and not _verify_citation(citation, scope, policy_clauses, historical_ids)):
+                seen_clauses.add(citation.clause_id)
+                verified_citations.append(citation)
+
     if _ungrounded_reasoning(draft, rules):
         issues.append("Draft reasoning contains unsupported or contradictory rationale.")
 

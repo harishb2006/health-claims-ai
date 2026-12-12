@@ -26,7 +26,7 @@ class ApiIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.qdrant = QdrantClient(":memory:")
         self.addCleanup(self.qdrant.close)
-        index_policies(self.qdrant, "kb", KB, embed, 6)
+        index_policies(self.qdrant, "kb", KB, embed, 7)
         self.app = create_app(Settings(_env_file=None))
 
     def _with_deps(self, deps: PipelineDeps) -> TestClient:

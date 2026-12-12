@@ -16,7 +16,7 @@ LABEL = "Fraud & Consistency Check"
 def run(state, deps):
     intake, rules = state["intake"], state["rules"]
     facts, items = intake.entities, intake.line_items
-    signals = list(rules.fraud_signals)
+    signals = list(rules.fraud_signals) + list(state.get("clinical_signals", []))
 
     def flag(code, description):
         signals.append(FraudSignal(code=code, description=description))

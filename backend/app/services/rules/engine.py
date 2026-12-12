@@ -3,12 +3,15 @@
 Decimal arithmetic in the policy's order: non-medical items, deductible, copay, caps.
 """
 import json
+import re
+from collections.abc import Sequence
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
 from ...schemas import Decision, FraudSignal, MissingInformation, PolicyCitation, RuleEvaluationResult
 from ...schemas.claim import IntakeAssessment
+from ...schemas.evidence import ExclusionVerdict
 from ...schemas.rules import PaymentBreakdown, RuleAssessment
 from .facts import KB, comparison_key, executable_rules, merge_values, normalize
 
@@ -68,6 +71,7 @@ def _load_rules(root, policy_id, version):
             "limits": {"per_claim", "annual_per_member", "period", "prior_payments_required"},
             "decision": {"precedence", "payment_order", "unresolved_payable", "denied_payable"},
             "non_medical": {"excluded_keywords"},
+            "listed_exclusions": {"exclusions"},
         }
         if set(by_kind) != set(expected_parameters):
             raise UnsupportedTerms("Unsupported mandatory rule set.")
@@ -101,13 +105,21 @@ def _load_rules(root, policy_id, version):
                 or params["member_share"]["copay_rounding"] != ROUND_HALF_UP
                 or params["member_share"]["minor_unit"] != "0.01"):
             raise UnsupportedTerms("Unsupported policy mechanics.")
+        clause_citations = {}
+        for listed in params["listed_exclusions"]["exclusions"]:
+            clause = clauses[listed["clause_id"]]
+            if not listed["terms"] or not all(isinstance(t, str) and t.strip() for t in listed["terms"]):
+                raise PolicyDataError("Listed exclusion without search terms")
+            clause_citations[clause["clause_id"]] = PolicyCitation(
+                policy_id=policy_id, policy_version=version, clause_id=clause["clause_id"],
+                excerpt=clause["text"], page=clause.get("page"))
         ratio = Decimal(rules["review"]["bill_over_preauth_ratio"])
         if not ratio.is_finite() or ratio < 1:
             raise PolicyDataError("Invalid pre-authorisation review ratio")
         for key in ("effective_from", "effective_through"):
             if params["eligibility"][key] != policy[key]:
                 raise PolicyDataError("Policy dates and rule dates disagree")
-        return by_kind, citations
+        return by_kind, citations, clause_citations
     except UnsupportedTerms:
         raise
     except (OSError, KeyError, TypeError, ValueError, InvalidOperation) as exc:
@@ -141,7 +153,18 @@ def _whole_paise(amount):
     return amount is not None and amount < Decimal("1e18") and amount == amount.quantize(Decimal("0.01"))
 
 
-def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> RuleAssessment:
+def _listed_exclusion(listed, facts):
+    """The first listed exclusion whose term appears as a whole word in the procedure or diagnosis."""
+    text = f"{facts.procedure or ''} {facts.diagnosis or ''}".casefold()
+    for entry in listed:
+        for term in entry["terms"]:
+            if re.search(rf"\b{re.escape(term.casefold())}\b", text):
+                return entry["clause_id"], term
+    return None
+
+
+def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB,
+                   possible_exclusions: Sequence[ExclusionVerdict] = ()) -> RuleAssessment:
     facts = intake.entities
     signals = _review_signals(intake.evidence)
     issues = {q.field: q for q in intake.clarifications}
@@ -162,15 +185,15 @@ def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> Ru
             ask("policy_version", "Please supply an applicable policy version with supported rules.")
         return result
     try:
-        rules, citations = _load_rules(knowledge_base, facts.policy_id, version)
+        rules, citations, clause_citations = _load_rules(knowledge_base, facts.policy_id, version)
     except UnsupportedTerms as exc:
         ask("policy_version", f"{exc} Please supply supported policy terms.")
         return result
 
-    def record(kind, status, explanation):
+    def record(kind, status, explanation, citation=None):
         rule_id = rules[kind]["rule_id"]
         result.rule_results.append(RuleEvaluationResult(rule_id=rule_id, result=status,
-                                   explanation=explanation, policy_citations=[citations[rule_id]]))
+                                   explanation=explanation, policy_citations=[citation or citations[rule_id]]))
 
     terms = {kind: rule["parameters"] for kind, rule in rules.items()}
     eligibility = terms["eligibility"]
@@ -209,6 +232,24 @@ def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> Ru
     check("exclusion", None if cosmetic is None else not cosmetic,
           {True: "Elective cosmetic treatment is excluded.", False: "No elective cosmetic exclusion reported.",
            None: "Elective cosmetic status is unknown."}[cosmetic])
+    # Specific exclusions: a listed term in the procedure or diagnosis is a verified disqualifier.
+    # A clause that only the policy search and the model point to is never enough to reject;
+    # it is sent to a person as a question (see below).
+    listed = terms["listed_exclusions"]["exclusions"]
+    literal = _listed_exclusion(listed, facts)
+    flagged = [] if literal else list(dict.fromkeys(
+        v.clause_id for v in possible_exclusions if v.verdict in ("applies", "unclear") and v.clause_id in clause_citations))
+    if literal:
+        clause_id, term = literal
+        check("listed_exclusions", False, f"'{term}' is excluded by clause {clause_id}.")
+        result.rule_results[-1].policy_citations = [clause_citations[clause_id]]
+    elif flagged:
+        record("listed_exclusions", "unknown",
+               f"Policy search found exclusion clause {', '.join(flagged)} that may apply; a reviewer must confirm.",
+               clause_citations[flagged[0]])
+        result.rule_results[-1].policy_citations = [clause_citations[c] for c in flagged]
+    else:
+        record("listed_exclusions", "pass", "No specific exclusion matches the procedure or diagnosis.")
     days = terms["wait"]["minimum_elapsed_days"].get(service)
     elapsed = (facts.service_start - facts.enrolled_on).days if facts.enrolled_on else None
     waited = None if days is None or elapsed is None else elapsed >= days
@@ -223,6 +264,13 @@ def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> Ru
         record("decision", "fail", "A verified disqualifier independently determines zero payable.")
         return result
 
+    for clause_id in flagged:
+        quote = next(v.claim_quote for v in possible_exclusions if v.clause_id == clause_id)
+        ask(f"exclusion_{clause_id}", f"Policy clause {clause_id} may exclude this treatment (\"{quote}\"). "
+                                      "Please confirm whether it applies.")
+    if flagged:
+        result.fraud_signals.append(FraudSignal(code="possible_policy_exclusion", evidence_ids=flagged,
+                                                description=f"Possible policy exclusion {', '.join(flagged)} found by policy search."))
     share, limits = terms["member_share"], terms["limits"]
     bill, prior = facts.billed_amount, facts.prior_annual_payments
     if not _whole_paise(bill) or bill == 0:
@@ -279,7 +327,7 @@ def rule_ids_of_kind(knowledge_base: Path, intake: IntakeAssessment, kinds: set[
     if not version or not _is_executable(knowledge_base, facts.policy_id, version):
         return set()
     try:
-        rules, _ = _load_rules(knowledge_base, facts.policy_id, version)
+        rules, _, _ = _load_rules(knowledge_base, facts.policy_id, version)
     except UnsupportedTerms:
         return set()
     return {rule["rule_id"] for kind, rule in rules.items() if kind in kinds}
@@ -295,3 +343,16 @@ def preauth_review_ratio(knowledge_base: Path, intake: IntakeAssessment) -> Deci
         return Decimal(rules["review"]["bill_over_preauth_ratio"])
     except (KeyError, TypeError, InvalidOperation) as exc:
         raise PolicyDataError("Could not load the pre-authorisation review ratio") from exc
+
+
+def listed_exclusion_clause_ids(knowledge_base: Path, intake: IntakeAssessment) -> set[str]:
+    """Clause IDs of the policy's specific exclusions; the RAG exclusion screen only judges these."""
+    facts = intake.entities
+    version = intake.applicable_policy_version or facts.policy_version
+    if not version or not _is_executable(knowledge_base, facts.policy_id, version):
+        return set()
+    try:
+        _, _, clause_citations = _load_rules(knowledge_base, facts.policy_id, version)
+    except UnsupportedTerms:
+        return set()
+    return set(clause_citations)
