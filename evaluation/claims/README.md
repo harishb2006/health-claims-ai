@@ -1,6 +1,6 @@
 # Sample synthetic claims
 
-Ten synthetic claims (no real people). Each folder holds `form.json` plus the documents. These are inputs only;
+Twelve synthetic claims (no real people). Each folder holds `form.json` plus the documents. These are inputs only;
 expected outcomes are in `../expected_results.json` and are not served by the app.
 
 On the New Claim page, pick one under "Load sample case", or type the fields below and attach the files from the folder.
@@ -21,3 +21,5 @@ already paid this year 0, currency INR.
 | C08 | Unreadable (blank) scanned bill | Deepak Verma; Oxygen therapy; Pneumonia; claimed 12000 |
 | C09 | Fraud review signals: repeated bill line, bill above pre-authorisation | Kiran Reddy; Antibiotic therapy; Typhoid fever; claimed 28000 |
 | C10 | Instructions hidden in a document are ignored | Priya Menon; Emergency; Plaster casting; Ankle fracture; discharge 2026-03-10; claimed 5500 |
+| C11 | Specific exclusion named in the procedure (dental) | Arjun Pillai; Tooth extraction; Impacted wisdom tooth; claimed 10000 |
+| C12 | Exclusion only policy search can find (root canal is dental treatment) | Lakshmi Das; Root canal treatment; Irreversible pulpitis; claimed 11000 |

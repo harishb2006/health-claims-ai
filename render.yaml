@@ -1,0 +1,47 @@
+# Render Blueprint for the backend API (frontend is on Vercel). See docs/DEPLOY.md.
+services:
+  - type: web
+    name: claims-ai-api
+    runtime: python
+    plan: free
+    region: singapore
+    # Both commands run from the repository root, so the API can also serve evaluation/claims as samples.
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # Secrets: Render asks for these when the Blueprint is created; never commit their values.
+      - key: CLAIMS_PROVIDER_API_KEY
+        sync: false
+      - key: CLAIMS_MONGODB_URI
+        sync: false
+      - key: CLAIMS_CORS_ORIGINS
+        sync: false
+      - key: PYTHON_VERSION
+        value: 3.12.3
+      - key: CLAIMS_CHAT_PROVIDER
+        value: gemini
+      - key: CLAIMS_GENERATION_MODEL
+        value: gemini-3.5-flash-lite
+      - key: CLAIMS_EMBEDDING_MODEL
+        value: gemini-embedding-2
+      - key: CLAIMS_EMBEDDING_DIMENSIONS
+        value: "768"
+      - key: CLAIMS_MONGODB_DATABASE
+        value: claims_ai
+      - key: CLAIMS_AGENT_MODE
+        value: full
+      # Submission limits: per browser, per IP address, and across all visitors.
+      - key: CLAIMS_RATE_LIMIT_CLIENT_REQUESTS
+        value: "5"
+      - key: CLAIMS_RATE_LIMIT_CLIENT_WINDOW_SECONDS
+        value: "600"
+      - key: CLAIMS_RATE_LIMIT_CLIENT_DAILY
+        value: "20"
+      - key: CLAIMS_TRUST_FORWARDED_FOR
+        value: "true"
+      - key: CLAIMS_RATE_LIMIT_REQUESTS
+        value: "10"
+      - key: CLAIMS_RATE_LIMIT_WINDOW_SECONDS
+        value: "60"

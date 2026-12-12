@@ -1,0 +1,8 @@
+PRE-AUTHORISATION REQUEST
+Patient name: Arjun Pillai
+Policy ID: DEMO-CARE
+Hospital: Green Valley Hospital
+Claim type: inpatient
+Procedure: Tooth extraction
+Diagnosis: Impacted wisdom tooth
+Approved amount: INR 10000.00

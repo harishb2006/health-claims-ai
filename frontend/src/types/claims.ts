@@ -5,7 +5,7 @@ export type Decision =
   | 'Reject'
   | 'Needs More Information';
 
-type SourceType = 'synthetic_policy' | 'public_policy';
+type SourceType = 'synthetic_policy';
 
 type RuleResultStatus = 'pass' | 'fail' | 'unknown';
 

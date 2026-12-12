@@ -39,21 +39,12 @@ class KnowledgeBaseTests(unittest.TestCase):
                 clauses.add(parsed.clause_id)
             rule_ids = [r["rule_id"] for r in rules["rules"]]
             self.assertEqual(len(rule_ids), len(set(rule_ids)))
-            self.assertEqual({r["clause_id"] for r in rules["rules"]}, clauses)
+            linked = {r["clause_id"] for r in rules["rules"]}
+            linked |= {item["clause_id"] for r in rules["rules"] if r["kind"] == "listed_exclusions"
+                       for item in r["parameters"]["exclusions"]}
+            self.assertEqual(linked, clauses)
             files.update([entry["document"], entry["rules"]])
         self.assertEqual(files, {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*.json")})
-
-    def test_public_scope(self):
-        source = read("public_policies/medicare.json")
-        rules = read("structured_rules/medicare.json")
-        self.assertEqual(source["source_type"], "public_policy")
-        self.assertTrue(source["url"].startswith("https://www.govinfo.gov/"))
-        self.assertEqual(source["clauses"][0]["section"], "42 USC 1395y(a)(6)")
-        condition = rules["rules"][0]["parameters"]["requires"]
-        self.assertIs(condition["hospice_care"], False)
-        self.assertIs(condition["applicability_verified"], True)
-        self.assertTrue(rules["unsupported"])
-        self.assertEqual(rules["fallback"], Decision.NEEDS_MORE_INFORMATION)
 
     def test_nonbinding_examples_and_four_outcomes(self):
         manifest = read("manifest.json")

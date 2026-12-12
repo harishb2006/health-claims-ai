@@ -20,7 +20,7 @@ class PolicyClauseSummary(Schema):
 class PolicySummary(Schema):
     policy_id: Text
     policy_version: Text
-    source_type: Literal["synthetic_policy", "public_policy"]
+    source_type: Literal["synthetic_policy"]
     title: Text
     provenance: Text | None = None
     url: Text | None = None

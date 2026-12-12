@@ -1,4 +1,4 @@
-"""One file per module. Each has KEY, LABEL and run(state, deps) -> (state updates, ModuleResult).
+"""One file per module (nine steps). Each has KEY, LABEL and run(state, deps) -> (state updates, ModuleResult).
 
 The order of MODULES is the order of adjudication and the order of rows on the claim screen.
 """

@@ -11,9 +11,9 @@ from ..core.config import Settings
 from ..schemas import ClaimIntake
 from ..schemas.decision import VerificationResult
 from ..schemas.evidence import RankedEvidence
-from ..services.document_processor import PageText, model_transcriber
-from ..services.entity_extractor import ExtractionError
-from ..services.retrieval_service import retrieve
+from ..services.documents.reader import PageText, model_transcriber
+from ..services.llm.extractor import ExtractionError
+from ..services.rag.retriever import retrieve
 from .modules import MODULES
 from .state import AdjudicationState, PipelineDeps, UploadedDocument
 

@@ -7,12 +7,12 @@ from qdrant_client import QdrantClient
 
 from backend.app.schemas import ClaimIntake, Decision
 from backend.app.schemas.evidence import RankedEvidence
-from backend.app.services.adjudicator import AdjudicationError, adjudicate
-from backend.app.services.claim_validator import KB
-from backend.app.services.entity_extractor import extract_claim
-from backend.app.services.policy_indexer import index_policies
-from backend.app.services.retrieval_service import retrieve
-from backend.app.services.rule_engine import evaluate_rules
+from backend.app.services.llm.explainer import AdjudicationError, adjudicate
+from backend.app.services.rules.facts import KB
+from backend.app.services.llm.extractor import extract_claim
+from backend.app.services.rag.indexer import index_policies
+from backend.app.services.rag.retriever import retrieve
+from backend.app.services.rules.engine import evaluate_rules
 from backend.tests.test_retrieval import embed
 
 CORE_EXAMPLES = {"HIST-01", "HIST-02", "HIST-03", "HIST-04"}  # rule-engine fixtures; later examples are advisory narratives
@@ -121,7 +121,7 @@ class LiveAdjudicationTest(unittest.TestCase):
     def test_four_synthetic_decisions(self):
         client = QdrantClient(":memory:")
         self.addCleanup(client.close)
-        index_policies(client, "kb", KB, embed, 6)
+        index_policies(client, "kb", KB, embed, 7)
         for intake, rules, expected in cases():
             with self.subTest(decision=expected["decision"]):
                 claim = ClaimIntake(claim_id=intake.claim_id, entities=intake.entities)

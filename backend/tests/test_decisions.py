@@ -9,8 +9,9 @@ from pathlib import Path
 from backend.app.pipeline.adjudication import PipelineDeps, UploadedDocument, run_adjudication_pipeline
 from backend.app.schemas import ClaimIntake, Decision
 from backend.app.schemas.rules import PaymentBreakdown
-from backend.app.services.claim_validator import KB, executable_rules
-from backend.app.services.verifier import money_issues
+from backend.app.services.rules.facts import KB, executable_rules
+from backend.app.services.rules.verifier import money_issues
+from backend.tests.test_exclusions import hit, says
 from evaluation import make_claims
 
 EVALUATION = Path(make_claims.__file__).resolve().parent
@@ -19,7 +20,7 @@ RULES = json.loads((KB / "structured_rules/demo-care.json").read_text())
 KEYWORDS = next(r for r in RULES["rules"] if r["kind"] == "non_medical")["parameters"]["excluded_keywords"]
 
 
-def adjudicate(form, files, *, scanned_text="", knowledge_base=KB):
+def adjudicate(form, files, *, scanned_text="", knowledge_base=KB, retrieve=None, screen=None):
     """Run the whole pipeline. The fake model finds no extra facts and gives an unusable explanation."""
     claim = ClaimIntake.model_validate(form | {"documents": [
         {key: doc[key] for key in ("document_id", "document_type")} for doc in form["documents"]]})
@@ -27,7 +28,7 @@ def adjudicate(form, files, *, scanned_text="", knowledge_base=KB):
                                 files[doc["file_name"]]) for doc in form["documents"]]
     deps = PipelineDeps(extract=lambda text: {"facts": []}, transcribe=lambda data, mime: scanned_text,
                         invoke_adjudicator=lambda messages: {"decision": "Approve", "approved_amount": "999999"},
-                        knowledge_base=knowledge_base)
+                        knowledge_base=knowledge_base, retrieve=retrieve, screen_exclusions=screen)
     return run_adjudication_pipeline(claim, uploads, deps=deps).response
 
 
@@ -73,14 +74,19 @@ class SampleClaimTests(AmountTestCase):
         cases = {case["name"]: case for case in make_claims.CASES}
         folders = sorted(path for path in (EVALUATION / "claims").iterdir() if path.is_dir())
         self.assertEqual([folder.name for folder in folders], sorted(expected))
-        self.assertEqual(len(folders), 10)
+        self.assertEqual(len(folders), 12)
         for folder in folders:
             with self.subTest(case=folder.name):
                 form = json.loads((folder / "form.json").read_text())
                 files = {doc["file_name"]: (folder / doc["file_name"]).read_bytes() for doc in form["documents"]}
                 case = cases[folder.name]
                 scanned = make_claims.final_bill(case) if case["bill_as"] == "png" else ""
-                response = adjudicate(form, files, scanned_text=scanned)
+                rag = {}
+                if folder.name.startswith("C12"):
+                    # Offline stand-in for the live search and model: the dental clause is found and judged.
+                    rag = dict(retrieve=lambda *args: [hit("DC-9")],
+                               screen=says(("DC-9", "applies", "Root canal treatment")))
+                response = adjudicate(form, files, scanned_text=scanned, **rag)
                 row = expected[folder.name]
                 self.assert_outcome(response, Decision(row["expected_decision"]), row["expected_approved_amount"])
                 self.assertEqual(response.review_required, row["expected_review_required"])
@@ -177,8 +183,8 @@ class RulePathTests(AmountTestCase):
 class PolicyDataTests(AmountTestCase):
     def test_only_policies_marked_executable_can_decide(self):
         self.assertIsNotNone(executable_rules("DEMO-CARE", "2026.1"))
-        self.assertIsNone(executable_rules("US-MEDICARE-1395Y", "USCODE-2023"))
-        response = scenario(form_changes={"policy_id": "US-MEDICARE-1395Y"}, drop=("preauth",))
+        self.assertIsNone(executable_rules("UNKNOWN-PLAN", "2026.1"))
+        response = scenario(form_changes={"policy_id": "UNKNOWN-PLAN"}, drop=("preauth",))
         self.assert_outcome(response, Decision.NEEDS_MORE_INFORMATION, None)
 
     def test_amounts_and_review_threshold_come_from_the_policy_file(self):

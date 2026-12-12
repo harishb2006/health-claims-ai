@@ -15,8 +15,8 @@ from pydantic import ValidationError
 from ..schemas import ClaimIntake
 from ..schemas.api import PolicyCatalogResponse, PolicyClauseSummary, PolicySummary
 from ..schemas.evidence import RankedEvidence
-from ..services.retrieval_service import retrieve
-from ..services.rule_engine import PolicyDataError
+from ..services.rag.retriever import retrieve
+from ..services.rules.engine import PolicyDataError
 from .uploads import kb_path
 
 logger = logging.getLogger(__name__)

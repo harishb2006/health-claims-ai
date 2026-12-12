@@ -58,7 +58,7 @@ def initial_steps() -> list[StageProgress]:
 async def run_claim_background(app, oid: ObjectId, claim: ClaimIntake, uploads: list[UploadedDocument],
                                base_deps: PipelineDeps, timeout_seconds: float, qdrant_lock) -> None:
     records = app.state.claim_records
-    steps = [{"key": key, "label": label, "status": "pending"} for key, label in PIPELINE_STAGES]
+    steps = [step.model_dump() for step in initial_steps()]
     position = {key: i for i, (key, _) in enumerate(PIPELINE_STAGES)}
 
     async def save(fields: dict) -> None:

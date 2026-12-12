@@ -1,6 +1,6 @@
-"""Index the policy manifest's clauses and its nonbinding historical examples into Qdrant.
+"""Load policy clauses and past decisions into the search database (Qdrant).
 
-Each record gets a dense vector and a BM25 sparse vector; stable IDs make re-indexing idempotent.
+Each record gets a meaning vector and a BM25 word vector. IDs are stable, so indexing twice is safe.
 """
 import hashlib
 import json
@@ -15,6 +15,7 @@ from qdrant_client import models
 
 
 def load_records(root: Path):
+    """Every clause in the manifest (binding) and every historical example (not binding)."""
     def read(path):
         return json.loads((root / path).read_text(encoding="utf-8"))
 
@@ -46,6 +47,7 @@ def term_index(term):
 
 
 def bm25_vectors(texts):
+    """One sparse vector per text: rarer words and shorter texts weigh more (standard BM25)."""
     counts = [term_counts(text) for text in texts]
     avg_length = sum(c.total() for c in counts) / len(counts)
     frequencies = Counter(term for c in counts for term in c)
@@ -59,15 +61,11 @@ def bm25_vectors(texts):
         yield models.SparseVector(indices=list(weights), values=list(weights.values()))
 
 
-def index_policies(client, collection, root, embed, dimensions):
-    return index_records(client, collection, load_records(root), embed, dimensions)
-
-
-def index_records(client, collection, records, embed, dimensions, on_batch=None):
-    """Upsert one corpus using stable clause IDs and corpus BM25 weights."""
-    texts = [record["text"] for record in records]
+def _ensure_collection(client, collection, dimensions) -> None:
+    """Create the collection, or check an existing one has the vectors we are about to write."""
     if not client.collection_exists(collection):
-        client.create_collection(collection,
+        client.create_collection(
+            collection,
             vectors_config={"dense": models.VectorParams(size=dimensions, distance=models.Distance.COSINE)},
             sparse_vectors_config={"bm25": models.SparseVectorParams()})
     params = client.get_collection(collection).config.params
@@ -76,16 +74,24 @@ def index_records(client, collection, records, embed, dimensions, on_batch=None)
             or params.vectors["dense"].distance != models.Distance.COSINE
             or "bm25" not in (params.sparse_vectors or {})):
         raise ValueError("Incompatible collection vector configuration")
-    for batch in batched(zip(records, bm25_vectors(texts), strict=True), 16):
+
+
+def _point(record, sparse, dense, dimensions) -> models.PointStruct:
+    if len(dense) != dimensions or not all(map(math.isfinite, dense)) or not any(dense):
+        raise ValueError("Invalid dense embedding")
+    identity = [record[k] for k in ("policy_id", "policy_version", "source_type", "record_id")]
+    return models.PointStruct(id=str(uuid5(NAMESPACE_URL, json.dumps(identity))),
+                              payload=record, vector={"dense": dense, "bm25": sparse})
+
+
+def index_policies(client, collection, root, embed, dimensions) -> int:
+    """Write the whole knowledge base into the collection and return the record count."""
+    records = load_records(root)
+    _ensure_collection(client, collection, dimensions)
+    sparse_vectors = bm25_vectors([record["text"] for record in records])
+    for batch in batched(zip(records, sparse_vectors, strict=True), 16):
         dense_vectors = embed([record["text"] for record, _ in batch])
-        points = []
-        for (record, sparse), dense in zip(batch, dense_vectors, strict=True):
-            if len(dense) != dimensions or not all(map(math.isfinite, dense)) or not any(dense):
-                raise ValueError("Invalid dense embedding")
-            identity = [record[k] for k in ("policy_id", "policy_version", "source_type", "record_id")]
-            points.append(models.PointStruct(id=str(uuid5(NAMESPACE_URL, json.dumps(identity))),
-                          payload=record, vector={"dense": dense, "bm25": sparse}))
+        points = [_point(record, sparse, dense, dimensions)
+                  for (record, sparse), dense in zip(batch, dense_vectors, strict=True)]
         client.upsert(collection, points=points, wait=True)
-        if on_batch:
-            on_batch(len(points))
     return len(records)

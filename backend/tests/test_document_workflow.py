@@ -150,6 +150,16 @@ class DocumentWorkflowTests(unittest.TestCase):
         response = run_adjudication_pipeline(claim, uploads, deps=deps).response
         self.assertEqual(response.decision, Decision.PARTIALLY_APPROVE, response.reasoning)
 
+    def test_part_of_a_bill_line_is_not_read_as_a_procedure(self):
+        def fake(text):
+            line = "Surgery charges         5500.00"
+            if line not in text:
+                return {"facts": []}
+            return {"facts": [dict(field="procedure", value="Surgery", excerpt=line, uncertain=False)]}
+
+        response = run(bundle(), extract=fake)
+        self.assertEqual(response.decision, Decision.PARTIALLY_APPROVE, response.reasoning)
+
     def test_unreadable_bill_asks_for_a_readable_copy(self):
         response = run(bundle() | {"final_bill": b""}, transcribe=lambda data, mime: "", bill_type="image/png")
         self.assertEqual(response.decision, Decision.NEEDS_MORE_INFORMATION)

@@ -72,22 +72,32 @@ async def list_claims(
 ) -> list[ClaimSummary]:
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status_code=400, detail="date_from must be on or before date_to.")
-    # ObjectIds embed their creation time, so date filters become _id ranges.
+    query = _list_query(before, search, decision, date_from, date_to)
+    cursor = request.app.state.claim_records.find(query, {"result": 0, "steps": 0, "_id": 0}).sort("_id", -1).limit(50)
+    return await cursor.to_list(length=50)
+
+
+def _start_of_day(day: date) -> ObjectId:
+    return ObjectId.from_datetime(datetime.combine(day, time.min, tzinfo=timezone.utc))
+
+
+def _list_query(before: str | None, search: str, decision: Decision | None,
+                date_from: date | None, date_to: date | None) -> dict:
+    """MongoDB filter for the claims list. ObjectIds embed their creation time, so dates become _id ranges."""
     id_filter: dict[str, ObjectId] = {}
     if before:
         id_filter["$lt"] = ObjectId(before)
     if date_from:
-        id_filter["$gte"] = ObjectId.from_datetime(datetime.combine(date_from, time.min, tzinfo=timezone.utc))
+        id_filter["$gte"] = _start_of_day(date_from)
     if date_to:
-        end = ObjectId.from_datetime(datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=timezone.utc))
+        end = _start_of_day(date_to + timedelta(days=1))
         id_filter["$lt"] = min(id_filter["$lt"], end) if "$lt" in id_filter else end
     query: dict = {"_id": id_filter} if id_filter else {}
     if search.strip():
         query["claim_id"] = {"$regex": re.escape(search.strip()), "$options": "i"}
     if decision:
         query["decision"] = decision.value
-    cursor = request.app.state.claim_records.find(query, {"result": 0, "steps": 0, "_id": 0}).sort("_id", -1).limit(50)
-    return await cursor.to_list(length=50)
+    return query
 
 
 @router.get("/{record_id}", response_model=SavedClaim)

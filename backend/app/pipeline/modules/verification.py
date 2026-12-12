@@ -1,8 +1,8 @@
-"""M9: check citations, amounts and consistency, then produce the final decision.
+"""Step 9: check citations, amounts and consistency, then produce the final decision.
 
 If anything fails the check, the claim is downgraded to Needs More Information for review.
 """
-from ...services.verifier import verify_adjudication
+from ...services.rules.verifier import verify_adjudication
 from .base import result
 
 KEY = "verification"
@@ -11,7 +11,8 @@ LABEL = "Decision Verification"
 
 def run(state, deps):
     verification = verify_adjudication(state["intake"], state["rules"], state["draft"], state.get("hits", ()),
-                                       knowledge_base=deps.knowledge_base)
+                                       knowledge_base=deps.knowledge_base,
+                                       audit_concerns=len(state.get("audit_concerns", [])))
     response = verification.response
     if verification.verified:
         status, summary = "passed", f"Decision verified: {response.decision.value}."

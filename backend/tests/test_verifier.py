@@ -1,4 +1,3 @@
-import json
 import os
 import shutil
 import tempfile
@@ -16,14 +15,14 @@ from backend.app.schemas import (
     PolicyCitation,
 )
 from backend.app.schemas.evidence import RankedEvidence
-from backend.app.services.adjudicator import adjudicate
-from backend.app.services.claim_validator import KB
-from backend.app.services.document_processor import PageText
-from backend.app.services.entity_extractor import extract_claim
-from backend.app.services.policy_indexer import index_policies
-from backend.app.services.retrieval_service import retrieve
-from backend.app.services.rule_engine import PolicyDataError, evaluate_rules
-from backend.app.services.verifier import VerificationError, verify_adjudication
+from backend.app.services.llm.explainer import adjudicate
+from backend.app.services.rules.facts import KB
+from backend.app.services.documents.reader import PageText
+from backend.app.services.llm.extractor import extract_claim
+from backend.app.services.rag.indexer import index_policies
+from backend.app.services.rag.retriever import retrieve
+from backend.app.services.rules.engine import PolicyDataError, evaluate_rules
+from backend.app.services.rules.verifier import VerificationError, verify_adjudication
 from backend.tests.test_adjudicator import cases, retrieved_clause, selection
 from backend.tests.test_retrieval import embed
 
@@ -41,7 +40,7 @@ class VerifierTests(unittest.TestCase):
     def test_four_outcomes_verify_end_to_end_with_retrieval(self):
         client = QdrantClient(":memory:")
         self.addCleanup(client.close)
-        index_policies(client, "kb", KB, embed, 6)
+        index_policies(client, "kb", KB, embed, 7)
 
         rule_ids = ["DC-R2", "DC-R5", "DC-R3", "DC-R6"]
         for (intake, rules, expected), rule_id in zip(cases(), rule_ids, strict=True):
@@ -112,7 +111,7 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual([c.clause_id for c in result.response.policy_citations], ["DC-1"])
 
     def test_unresolved_policy_never_manufactures_citations_and_explains(self):
-        for entities in (None, dict(policy_id="US-MEDICARE-1395Y", procedure="personal comfort item")):
+        for entities in (None, dict(policy_id="UNKNOWN-PLAN", procedure="personal comfort item")):
             with self.subTest(entities=entities):
                 intake = extract_claim(ClaimIntake(claim_id="unresolved", entities=entities))
                 rules = evaluate_rules(intake)
@@ -140,14 +139,13 @@ class VerifierTests(unittest.TestCase):
 
     def test_adversarial_citations_are_caught_and_downgraded(self):
         intake, rules, draft, hits, _ = make_verified_bundle(1, with_hits=False)
-        medicare = json.loads((KB / "public_policies/medicare.json").read_text())["clauses"][0]
         bad_citations = [
             PolicyCitation(policy_id="DEMO-CARE", policy_version="2026.1", clause_id="DC-999", excerpt="Made up."),
             PolicyCitation(
-                policy_id="US-MEDICARE-1395Y",
-                policy_version="USCODE-2023",
-                clause_id=medicare["clause_id"],
-                excerpt=medicare["text"],
+                policy_id="OTHER-PLAN",
+                policy_version="2026.1",
+                clause_id="OP-1",
+                excerpt="A clause from a different policy.",
             ),
             PolicyCitation(
                 policy_id="DEMO-CARE",
@@ -414,7 +412,7 @@ class LiveVerificationTest(unittest.TestCase):
     def test_four_synthetic_decisions_verified(self):
         client = QdrantClient(":memory:")
         self.addCleanup(client.close)
-        index_policies(client, "kb", KB, embed, 6)
+        index_policies(client, "kb", KB, embed, 7)
         for intake, rules, expected in cases():
             with self.subTest(decision=expected["decision"]):
                 claim = ClaimIntake(claim_id=intake.claim_id, entities=intake.entities)

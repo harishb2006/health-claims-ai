@@ -1,3 +1,4 @@
+// Re-reads a claim every short while until it is completed or failed.
 import type { SavedClaim } from './api.ts';
 
 /** Schedule the next read after the previous one settles, even if progress is unchanged. */

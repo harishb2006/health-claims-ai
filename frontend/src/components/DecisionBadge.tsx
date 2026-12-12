@@ -1,3 +1,4 @@
+// The small coloured label for a claim's decision or processing state.
 import type { Decision } from '../types/claims.ts';
 
 const STYLE: Record<Decision, string> = {

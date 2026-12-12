@@ -14,13 +14,13 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from ..core.config import Settings
 from ..pipeline.adjudication import PipelineDeps, UploadedDocument, default_transcriber, run_adjudication_pipeline
 from ..schemas import ClaimIntake, SupportingDocument
-from ..services.adjudicator import AdjudicationError
-from ..services.claim_validator import KB
-from ..services.document_processor import MAX_BYTES, MAX_PAGES
-from ..services.entity_extractor import ExtractionError
-from ..services.retrieval_service import RetrievalError
-from ..services.rule_engine import PolicyDataError
-from ..services.verifier import VerificationError
+from ..services.documents.reader import MAX_BYTES, MAX_PAGES
+from ..services.llm.explainer import AdjudicationError
+from ..services.llm.extractor import ExtractionError
+from ..services.rag.retriever import RetrievalError
+from ..services.rules.engine import PolicyDataError
+from ..services.rules.facts import KB
+from ..services.rules.verifier import VerificationError
 
 logger = logging.getLogger(__name__)
 
@@ -100,40 +100,50 @@ def pair_uploads(claim: ClaimIntake, uploads: list[UploadedDocument]) -> tuple[C
     return claim, paired
 
 
+def _parse_claim(raw: str | bytes) -> ClaimIntake:
+    try:
+        return ClaimIntake.model_validate_json(raw)
+    except ValidationError as exc:
+        raise RequestValidationError(exc.errors()) from exc
+
+
+async def _read_uploads(items: list) -> list[UploadedDocument]:
+    """Read each file, enforcing the file count, per-file size and combined size limits."""
+    if len(items) > MAX_PAGES:
+        raise HTTPException(status_code=413, detail="Too many uploaded supporting documents.")
+    uploads, total = [], 0
+    for item in items:
+        uploads.append(await read_bounded_upload(item))
+        total += len(uploads[-1].data)
+        if total > MAX_BYTES * 2:
+            raise HTTPException(status_code=413, detail="Combined uploaded documents exceed size limit.")
+    return uploads
+
+
+async def _parse_multipart(request: Request) -> tuple[ClaimIntake, list[UploadedDocument]]:
+    form = await request.form()
+    items = [i for i in form.getlist("files") if isinstance(i, (UploadFile, StarletteUploadFile))]
+    try:
+        raw = form.get("claim")
+        if not isinstance(raw, str) or not raw.strip():
+            raise RequestValidationError(
+                [{"loc": ("body", "claim"), "msg": "Missing claim JSON", "type": "value_error"}])
+        return _parse_claim(raw), await _read_uploads(items)
+    finally:
+        for item in items:
+            await item.close()
+
+
 async def parse_adjudicate_request(request: Request) -> tuple[ClaimIntake, list[UploadedDocument]]:
     """Accept application/json (claim only) or multipart/form-data ("claim" JSON + "files")."""
     content_type = (request.headers.get("content-type") or "").partition(";")[0].strip().lower()
-    uploads: list[UploadedDocument] = []
     if content_type == "application/json":
         body = await request.body()
         if len(body) > MAX_BYTES:
             raise HTTPException(status_code=413, detail="Request payload exceeds maximum supported size.")
-        try:
-            claim = ClaimIntake.model_validate_json(body)
-        except ValidationError as exc:
-            raise RequestValidationError(exc.errors()) from exc
+        claim, uploads = _parse_claim(body), []
     elif content_type == "multipart/form-data":
-        form = await request.form()
-        items = [i for i in form.getlist("files") if isinstance(i, (UploadFile, StarletteUploadFile))]
-        try:
-            raw = form.get("claim")
-            if not isinstance(raw, str) or not raw.strip():
-                raise RequestValidationError([{"loc": ("body", "claim"), "msg": "Missing claim JSON", "type": "value_error"}])
-            try:
-                claim = ClaimIntake.model_validate_json(raw)
-            except ValidationError as exc:
-                raise RequestValidationError(exc.errors()) from exc
-            if len(items) > MAX_PAGES:
-                raise HTTPException(status_code=413, detail="Too many uploaded supporting documents.")
-            total = 0
-            for item in items:
-                uploads.append(await read_bounded_upload(item))
-                total += len(uploads[-1].data)
-                if total > MAX_BYTES * 2:
-                    raise HTTPException(status_code=413, detail="Combined uploaded documents exceed size limit.")
-        finally:
-            for item in items:
-                await item.close()
+        claim, uploads = await _parse_multipart(request)
     else:
         raise HTTPException(status_code=415,
                             detail="Unsupported content type; use application/json or multipart/form-data.")

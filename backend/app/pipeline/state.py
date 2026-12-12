@@ -7,13 +7,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, TypedDict
 
-from ..schemas import AdjudicationResponse, ClaimIntake, MissingInformation, ModuleResult
+from ..schemas import AdjudicationResponse, ClaimIntake, FraudSignal, MissingInformation, ModuleResult
 from ..schemas.claim import IntakeAssessment
 from ..schemas.decision import AdjudicationDraft, VerificationResult
-from ..schemas.evidence import RankedEvidence
+from ..schemas.evidence import ExclusionVerdict, RankedEvidence
+from ..schemas.review import AuditConcern
 from ..schemas.rules import RuleAssessment
-from ..services.claim_validator import KB
-from ..services.document_processor import PageText
+from ..services.rules.facts import KB
+from ..services.documents.reader import PageText
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,10 @@ class PipelineDeps:
     extract: Callable[[str], Any] | None = None
     retrieve: Callable[[ClaimIntake, str, str], list[RankedEvidence]] | None = None
     invoke_adjudicator: Callable | None = None
+    policy_agent: Callable | None = None  # model with search tools; None means one direct call
+    screen_exclusions: Callable | None = None  # one-call exclusion check (light mode and fallback)
+    review_claim: Callable | None = None  # Fraud Agent's model; None runs the rule checks only
+    review_decision: Callable | None = None  # Decision Review Agent; None uses the plain selector
     knowledge_base: Path = field(default_factory=lambda: KB)
     on_stage: Callable[[str, str], None] | None = None
 
@@ -43,9 +48,12 @@ class AdjudicationState(TypedDict, total=False):
     intake_issues: list[MissingInformation]
     pages: dict[str, list[PageText]]
     intake: IntakeAssessment
+    agent_signals: list[FraudSignal]
     hits: list[RankedEvidence]
+    possible_exclusions: list[ExclusionVerdict]
     rules: RuleAssessment
     draft: AdjudicationDraft
+    audit_concerns: list[AuditConcern]
     verification: VerificationResult
     response: AdjudicationResponse
     modules: list[ModuleResult]

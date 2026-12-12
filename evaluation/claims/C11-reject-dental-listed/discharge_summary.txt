@@ -1,0 +1,8 @@
+DISCHARGE SUMMARY
+Patient name: Arjun Pillai
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-12
+Diagnosis: Impacted wisdom tooth
+Procedure: Tooth extraction
+Lower wisdom tooth removed under local anaesthesia. Recovery uneventful.

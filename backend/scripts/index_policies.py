@@ -5,8 +5,8 @@ from pathlib import Path
 from qdrant_client import QdrantClient
 
 from backend.app.core.config import Settings
-from backend.app.services.embedding_service import GeminiEmbeddings
-from backend.app.services.policy_indexer import index_policies
+from backend.app.services.rag.embeddings import GeminiEmbeddings
+from backend.app.services.rag.indexer import index_policies
 
 BACKEND = Path(__file__).resolve().parents[1]
 

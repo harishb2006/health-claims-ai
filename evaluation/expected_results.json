@@ -1,5 +1,5 @@
 {
-  "written": "2026-12-12, by hand from the DEMO-CARE 2026.1 clauses, before the first run",
+  "written": "2026-12-12, by hand from the DEMO-CARE 2026.1 clauses, before the first run; C11 and C12 added 2026-12-12 before their first run",
   "cases": [
     {
       "claim_id": "C01-approve-emergency",
@@ -112,6 +112,30 @@
       ],
       "expected_review_required": false,
       "expected_fraud_signal_codes": []
+    },
+    {
+      "claim_id": "C11-reject-dental-listed",
+      "expected_decision": "Reject",
+      "expected_approved_amount": "0.00",
+      "amount_determinable": true,
+      "expected_any_clauses": [
+        "DC-9"
+      ],
+      "expected_review_required": false,
+      "expected_fraud_signal_codes": []
+    },
+    {
+      "claim_id": "C12-nmi-root-canal-rag",
+      "expected_decision": "Needs More Information",
+      "expected_approved_amount": null,
+      "amount_determinable": false,
+      "expected_any_clauses": [
+        "DC-9"
+      ],
+      "expected_review_required": true,
+      "expected_fraud_signal_codes": [
+        "possible_policy_exclusion"
+      ]
     }
   ]
 }

@@ -8,8 +8,8 @@ from unittest.mock import Mock
 from PIL import Image, ImageDraw
 from qdrant_client import QdrantClient
 
-from backend.app.services.document_processor import MAX_BYTES, MAX_PAGES, extract_document
-from backend.app.services.policy_indexer import bm25_vectors, index_policies, term_index
+from backend.app.services.documents.reader import MAX_BYTES, MAX_PAGES, extract_document
+from backend.app.services.rag.indexer import bm25_vectors, index_policies, term_index
 
 ROOT = Path(__file__).resolve().parents[1] / "knowledge_base"
 
@@ -79,19 +79,16 @@ class IngestionTests(unittest.TestCase):
                 return [[1.0, 0.5] for _ in texts]
             def snapshot():
                 return {p.id: p.payload for p in client.scroll("kb", limit=100)[0]}
-            self.assertEqual(index_policies(client, "kb", ROOT, embed, 2), 17)
+            self.assertEqual(index_policies(client, "kb", ROOT, embed, 2), 28)
             first = snapshot()
             index_policies(client, "kb", ROOT, embed, 2)
             self.assertEqual(first, snapshot())
-            self.assertEqual(len(first), 17)
-            self.assertEqual(sum(p["binding"] for p in first.values()), 9)
+            self.assertEqual(len(first), 28)
+            self.assertEqual(sum(p["binding"] for p in first.values()), 20)
             with self.assertRaises(ValueError):
                 index_policies(client, "kb", ROOT, embed, 3)
             with self.assertRaises(ValueError):
                 index_policies(client, "kb", ROOT, lambda texts: [[float("nan"), 0]] * len(texts), 2)
-            public, = [p for p in first.values() if p["source_type"] == "public_policy"]
-            self.assertTrue(public["source_url"])
-            self.assertEqual(public["clause_id"], "1395y-a-6")
 
     def test_bm25_frequency_and_length_normalization(self):
         first, _ = bm25_vectors(["cap cap", "cap claim coverage policy"])

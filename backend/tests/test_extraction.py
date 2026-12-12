@@ -6,8 +6,8 @@ from unittest.mock import Mock
 from PIL import Image, ImageDraw, ImageFont
 
 from backend.app.schemas import ClaimIntake, ExtractedClaimEntities
-from backend.app.services.document_processor import PageText, extract_document
-from backend.app.services.entity_extractor import ExtractionError, extract_claim
+from backend.app.services.documents.reader import PageText, extract_document
+from backend.app.services.llm.extractor import ExtractionError, extract_claim
 
 
 FORM = dict(policy_id="DEMO-CARE", service_start="2026-03-01", procedure="inpatient",
@@ -73,12 +73,14 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual([q.field for q in result.clarifications], ["prior_annual_payments"])
         self.assertIsNone(result.entities.prior_annual_payments)
 
-    def test_public_or_mismatched_version(self):
-        for changes in [dict(policy_id="US-MEDICARE-1395Y"), dict(policy_version="old"),
-                        dict(service_start="2027-01-01")]:
-            result = extract_claim(ClaimIntake(claim_id="C6", entities=form(**changes)))
-            self.assertIsNone(result.applicable_policy_version)
-            self.assertIn("policy_version", [q.field for q in result.clarifications])
+    def test_unknown_or_mismatched_policy(self):
+        for changes, asked in [(dict(policy_id="UNKNOWN-PLAN"), "policy_id"),
+                               (dict(policy_version="old"), "policy_version"),
+                               (dict(service_start="2027-01-01"), "policy_version")]:
+            with self.subTest(changes=changes):
+                result = extract_claim(ClaimIntake(claim_id="C6", entities=form(**changes)))
+                self.assertIsNone(result.applicable_policy_version)
+                self.assertIn(asked, [q.field for q in result.clarifications])
 
     def test_scanned_amount_needs_confirmation(self):
         stream = io.BytesIO()
@@ -186,7 +188,7 @@ class LiveExtractionTest(unittest.TestCase):
 
     def test_synthetic_invoice_image(self):
         from backend.app.core.config import Settings
-        from backend.app.services.document_processor import model_transcriber
+        from backend.app.services.documents.reader import model_transcriber
 
         image = Image.new("RGB", (800, 180), "white")
         ImageDraw.Draw(image).text((20, 45), "Invoice total: INR 1200", fill="black",

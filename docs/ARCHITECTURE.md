@@ -5,10 +5,10 @@
 ![End-to-end workflow](architecture.png)
 
 ```
-React UI ──form + files──► FastAPI ──► LangGraph (9 nodes in a straight line) ──► verified JSON
+React UI ──form + files──► FastAPI ──► LangGraph (9 steps in a straight line) ──► verified JSON
                               │              │                │
                            MongoDB        Gemini           Qdrant (dense + BM25)
-                     (claims, progress)  (read, explain)   (clauses, past decisions)
+                     (claims, progress)  (read, agents)    (clauses, past decisions)
                                              ▲
                         knowledge_base/: policy wording + machine rules + historical examples
 ```
@@ -20,12 +20,12 @@ claim screen use the same nine names. `pipeline/adjudication.py` only wires them
 
 | Part | Folder | Used for |
 |---|---|---|
-| Policy wording | `synthetic_policies/`, `public_policies/` | Indexed clause by clause; retrieval and citation text |
+| Policy wording | `synthetic_policies/` | Indexed clause by clause; retrieval and citation text |
 | Machine rules | `structured_rules/` | The only source of decisions and amounts |
 | Historical examples (8) | `historical_examples/` | Advisory context shown next to retrieved clauses; never binding, never cited |
 
 `manifest.json` lists the policies. A policy can decide claims only if its rules file says `"executable": true`
-(DEMO-CARE 2026.1). The public Medicare excerpt is not executable, so its claims stay Needs More Information. Deductible,
+(DEMO-CARE 2026.1). A policy without an executable rules file leaves its claims at Needs More Information. Deductible,
 co-pay, caps, waiting days, non-medical keywords and the bill-versus-pre-authorisation review ratio are all read from the
 rules file.
 
@@ -37,8 +37,16 @@ rules file.
 **Rules run independently of retrieval.** RAG supplies evidence for the explanation and citations. It is never used to
 conclude that no exclusion applies, because a top-k search can miss one.
 
-**The model has two jobs.** It reads documents (text and scans) and it picks and orders the rule results that explain the
-decision. Its output is schema-constrained, extracted facts must quote the source verbatim, and it cannot write amounts or
+**The model reads and three agents check.** It reads documents (text and scans). Then:
+
+- **Policy Agent** (step 4): sees a first search, may call `search_policy` up to twice more, and judges exclusion clauses.
+  A suspected exclusion becomes a reviewer question; it never rejects.
+- **Fraud Agent** (step 7): rule checks plus one model call on whether the documents fit together. It adds review signals.
+- **Decision Review Agent** (step 8): one model call that picks the rule explanations and lists concerns quoted from the
+  claim. Concerns only lower confidence.
+
+Only the Policy Agent chooses its own tool calls. `CLAIMS_AGENT_MODE=light` replaces it with one direct exclusion check.
+Model output is schema-constrained, extracted facts must quote the source verbatim, and it cannot write amounts or
 clause text. A calculated claim always cites the clauses that set the amount, whatever the model picked. An invalid selection
 is retried once and then replaced by the rule text. An itemised bill line is never accepted as the claim total.
 
@@ -79,10 +87,13 @@ extraction and explanation to a local model (embeddings stay on Gemini); it was 
 - Fraud signals (bill more than 10% above pre-authorisation, repeated lines, line items not adding up to the total, documents
   that disagree) set the review flag. They never reject a claim alone.
 - Confidence is a documented heuristic: completeness 0.30, consistency 0.25, source certainty 0.20, policy support 0.25,
-  scaled down for unresolved or downgraded claims. It is not a probability and does not drive the decision.
+  scaled down for unresolved or downgraded claims and by 0.10 per audit concern. It is not a probability and does not drive the decision.
+- Submissions are limited per browser id (5 in 10 minutes, 20 a day), per IP (10 a minute) and in total (20 a minute).
+  A browser id can be cleared, so the other caps remain. Counts are in memory, for one server.
 - The API key stays on the server. Uploads are size- and page-limited and are not kept after processing.
 
 ## Not built
 
-Agent tool-calling (optional in the assignment; a fixed graph is easier to audit), clinical coding, pharmacy pricing, user
-accounts, payment systems and hosted deployment.
+Model-planned workflow (the graph is fixed, which is easier to audit), clinical coding, pharmacy pricing, user accounts and
+payment systems. Hosting files exist (`render.yaml`, Python runtime without Docker; `frontend/vercel.json`; see
+[DEPLOY.md](DEPLOY.md)), but the service has not been deployed.

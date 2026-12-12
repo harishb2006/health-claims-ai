@@ -1,3 +1,5 @@
+// The app shell: sidebar, top bar, and the page that matches the URL.
+// The policy list is loaded once here because two pages need it.
 import { useCallback, useEffect, useState } from 'react';
 import { Sidebar } from './components/Sidebar.tsx';
 import { ClaimDetailPage } from './pages/ClaimDetailPage.tsx';
@@ -31,14 +33,18 @@ export function App() {
     void loadPolicies();
   }, [loadPolicies]);
 
-  let page = <ClaimsListPage />;
-  if (route === '/new') {
-    page = <NewClaimPage policies={policies} policyError={error} />;
-  } else if (route === '/policies') {
-    page = <PoliciesPage policies={policies} loading={loading} error={error} reload={loadPolicies} />;
-  } else if (route.startsWith('/claims/')) {
-    const id = route.slice('/claims/'.length);
-    page = <ClaimDetailPage key={id} recordId={id} />;
+  function choosePage() {
+    if (route === '/new') {
+      return <NewClaimPage policies={policies} policyError={error} />;
+    }
+    if (route === '/policies') {
+      return <PoliciesPage policies={policies} loading={loading} error={error} reload={loadPolicies} />;
+    }
+    if (route.startsWith('/claims/')) {
+      const id = route.slice('/claims/'.length);
+      return <ClaimDetailPage key={id} recordId={id} />;
+    }
+    return <ClaimsListPage />;
   }
 
   return (
@@ -52,7 +58,7 @@ export function App() {
           </div>
           <span className="demo-pill">Synthetic data only</span>
         </header>
-        <main>{page}</main>
+        <main>{choosePage()}</main>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+// The left menu with links to Claims, New claim and Policies.
 const LINKS = [
   { path: '/', icon: '⌂', label: 'Claims' },
   { path: '/new', icon: '＋', label: 'New claim' },

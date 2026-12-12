@@ -1,10 +1,10 @@
-"""M2: turn each uploaded file into page text.
+"""Step 2: turn each uploaded file into page text.
 
 Native text is read directly; scans and images go to the vision model and are marked uncertain.
 """
 import io
 
-from ...services.document_processor import extract_document
+from ...services.documents.reader import extract_document
 from .base import document_label, result
 
 KEY = "digitisation"

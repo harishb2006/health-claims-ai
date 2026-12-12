@@ -5,7 +5,7 @@ The provider and model name come from Settings; nothing is hardcoded per call.
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_ollama import ChatOllama
 
-from ..core.config import Settings
+from ...core.config import Settings
 
 
 def chat_model(settings: Settings):

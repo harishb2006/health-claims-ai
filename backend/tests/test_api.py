@@ -14,10 +14,10 @@ from backend.app.main import create_app
 from backend.app.pipeline.adjudication import PipelineDeps, make_retriever
 from backend.app.schemas import AdjudicationResponse, ClaimIntake, Decision
 from backend.app.schemas.api import PolicyCatalogResponse
-from backend.app.services.claim_validator import KB
-from backend.app.services.document_processor import MAX_BYTES
-from backend.app.services.policy_indexer import index_policies
-from backend.app.services.retrieval_service import RetrievalError
+from backend.app.services.rules.facts import KB
+from backend.app.services.documents.reader import MAX_BYTES
+from backend.app.services.rag.indexer import index_policies
+from backend.app.services.rag.retriever import RetrievalError
 from backend.tests.test_adjudicator import cases, selection
 from backend.tests.test_retrieval import embed
 
@@ -26,7 +26,7 @@ class ApiIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.qdrant = QdrantClient(":memory:")
         self.addCleanup(self.qdrant.close)
-        index_policies(self.qdrant, "kb", KB, embed, 6)
+        index_policies(self.qdrant, "kb", KB, embed, 7)
         self.app = create_app(Settings(_env_file=None))
 
     def _with_deps(self, deps: PipelineDeps) -> TestClient:
@@ -45,10 +45,8 @@ class ApiIntegrationTests(unittest.TestCase):
             policies_resp = client.get("/api/v1/policies")
             self.assertEqual(policies_resp.status_code, 200)
             catalog = PolicyCatalogResponse.model_validate(policies_resp.json())
-            self.assertEqual([p.policy_id for p in catalog.policies], ["DEMO-CARE", "US-MEDICARE-1395Y"])
+            self.assertEqual([p.policy_id for p in catalog.policies], ["DEMO-CARE"])
             self.assertEqual(catalog.policies[0].source_type, "synthetic_policy")
-            self.assertEqual(catalog.policies[1].source_type, "public_policy")
-            self.assertTrue(catalog.policies[1].unsupported_notes)
 
             openapi = client.get("/openapi.json")
             self.assertEqual(openapi.status_code, 200)

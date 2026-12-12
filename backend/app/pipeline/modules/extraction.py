@@ -1,14 +1,27 @@
-"""M3: pull claim facts from the form and documents and check that they agree.
+"""Step 3: pull claim facts from the form and documents and check that they agree.
 
 Also reads the final bill's line items for the financial step.
 """
 from ...schemas import DocumentType
-from ...services.bill_parser import parse_line_items
-from ...services.entity_extractor import extract_claim
+from ...services.documents.bill_parser import parse_line_items
+from ...services.llm.extractor import extract_claim
 from .base import document_label, result
 
 KEY = "extraction"
 LABEL = "Data Extraction & Cross-check"
+
+
+def _fact_lines(claim, intake) -> list[str]:
+    """One readable line per extracted fact, naming where it was found."""
+    lines = []
+    for field, value in intake.entities.model_dump(mode="json", exclude_none=True).items():
+        sources = dict.fromkeys(
+            "form" if item.source == "form" else
+            document_label(claim, item.document_id) if item.document_id else item.source
+            for item in intake.evidence if item.field == field)
+        shown = ", ".join(value) if isinstance(value, list) else value
+        lines.append(f"{field.replace('_', ' ').capitalize()}: {shown} ({', '.join(sources) or 'derived'})")
+    return lines
 
 
 def run(state, deps):
@@ -21,15 +34,7 @@ def run(state, deps):
         "clarifications": [*state.get("intake_issues", []), *intake.clarifications],
     })
 
-    details = []
-    for field, value in intake.entities.model_dump(mode="json", exclude_none=True).items():
-        sources = dict.fromkeys(
-            "form" if item.source == "form" else
-            document_label(claim, item.document_id) if item.document_id else item.source
-            for item in intake.evidence if item.field == field)
-        shown = ", ".join(value) if isinstance(value, list) else value
-        details.append(f"{field.replace('_', ' ').capitalize()}: {shown} ({', '.join(sources) or 'derived'})")
-    details += [f"Bill line: {item.description} {item.amount:.2f}" for item in line_items]
+    details = _fact_lines(claim, intake) + [f"Bill line: {i.description} {i.amount:.2f}" for i in line_items]
     missing_uploads = {item.field for item in state.get("intake_issues", [])}
     questions = [item.reason for item in intake.clarifications if item.field not in missing_uploads]
     status = "flagged" if questions else "passed"

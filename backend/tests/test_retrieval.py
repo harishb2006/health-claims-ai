@@ -6,8 +6,8 @@ from unittest.mock import Mock
 from qdrant_client import QdrantClient, models
 
 from backend.app.schemas import ClaimIntake, ExtractedClaimEntities
-from backend.app.services.policy_indexer import index_policies
-from backend.app.services.retrieval_service import build_query, retrieve, RetrievalError
+from backend.app.services.rag.indexer import index_policies
+from backend.app.services.rag.retriever import build_query, retrieve, RetrievalError
 
 KB = Path(__file__).resolve().parents[1] / "knowledge_base"
 # Each synthetic query has one expected source clause, fixed before execution.
@@ -18,7 +18,7 @@ FIXTURES = [("covered categories emergency treatment", "DC-2"),
 
 def embed(texts):
     # Deterministic stand-in only for the provider. Both Qdrant searches are real.
-    return [[float(word in text.lower()) for word in ("categories", "cosmetic", "elapsed", "copay")]
+    return [[float(word in text.lower()) for word in ("categories", "cosmetic", "elapsed", "copay", "elective")]
             + [0.1, float("astronomy" in text.lower())] for text in texts]
 
 
@@ -26,7 +26,7 @@ class RetrievalTests(unittest.TestCase):
     def setUp(self):
         self.client = QdrantClient(":memory:")
         self.addCleanup(self.client.close)
-        index_policies(self.client, "kb", KB, embed, 6)
+        index_policies(self.client, "kb", KB, embed, 7)
 
     def search(self, text, policy="DEMO-CARE", version="2026.1", **kwargs):
         claim = ClaimIntake(claim_id="C1", entities=ExtractedClaimEntities(procedure=text))
@@ -58,9 +58,6 @@ class RetrievalTests(unittest.TestCase):
                            payload=p.payload | {"policy_id": "DEMO-CARE", "policy_version": "other"})])
         hits = self.search("elective cosmetic")
         self.assertTrue(all(h.policy_version == "2026.1" and h.policy_id == "DEMO-CARE" for h in hits))
-        public = self.search("personal comfort items", "US-MEDICARE-1395Y", "USCODE-2023")
-        self.assertEqual([h.record_id for h in public], ["1395y-a-6"])
-        self.assertTrue(public[0].source_url)
         examples = self.search("cosmetic", history=True)
         self.assertTrue(examples)
         self.assertTrue(all(not h.binding and h.citation is None for h in examples))
@@ -90,7 +87,7 @@ class RetrievalTests(unittest.TestCase):
 class LiveRetrievalTest(unittest.TestCase):
     def test_indexed_policy_query(self):
         from backend.app.core.config import Settings
-        from backend.app.services.embedding_service import GeminiEmbeddings
+        from backend.app.services.rag.embeddings import GeminiEmbeddings
 
         index_path = KB.parent / ".qdrant"
         self.assertTrue(index_path.is_dir(), "Run the M03 index command first")

@@ -1,3 +1,4 @@
+// The New claim form: its fields, how they are checked, and how they become a request.
 import type { ClaimIntake, ExtractedClaimEntities, PolicySummary } from '../types/claims.ts';
 
 /** The three documents a hospital claim needs, in upload order. */
@@ -68,8 +69,8 @@ export function formProblem(form: ClaimFormValues): string {
   return '';
 }
 
-/** Blank fields are left out, so the service asks for them instead of guessing. */
-export function buildClaim(form: ClaimFormValues, files: DocumentFiles): { claim: ClaimIntake; uploads: File[] } {
+/** Turn the typed values into claim facts. Blank fields are left out, so the service asks instead of guessing. */
+function buildEntities(form: ClaimFormValues): ExtractedClaimEntities {
   const entities: Record<string, string | boolean> = {};
   for (const field of TEXT_FIELDS) {
     let value = form[field].trim();
@@ -85,24 +86,28 @@ export function buildClaim(form: ClaimFormValues, files: DocumentFiles): { claim
   for (const field of ['active_member', 'elective_cosmetic'] as const) {
     if (form[field]) entities[field] = form[field] === 'yes';
   }
+  return entities as ExtractedClaimEntities;
+}
 
-  const claim: ClaimIntake = {
-    claim_id: form.claim_id.trim(),
-    require_documents: true,
-    entities: entities as ExtractedClaimEntities,
-    documents: [],
-  };
-  if (form.narrative.trim()) claim.narrative = form.narrative.trim();
-
+export function buildClaim(form: ClaimFormValues, files: DocumentFiles): { claim: ClaimIntake; uploads: File[] } {
+  const documents: NonNullable<ClaimIntake['documents']> = [];
   const uploads: File[] = [];
   for (const { type } of DOCUMENT_SLOTS) {
     const file = files[type];
     if (!file) continue;
     // The server pairs a file with its declared document by name, so names must be unique.
     const named = new File([file], `${type}-${file.name}`, { type: file.type || 'text/plain' });
-    claim.documents!.push({ document_id: type, document_type: type, file_name: named.name });
+    documents.push({ document_id: type, document_type: type, file_name: named.name });
     uploads.push(named);
   }
+
+  const claim: ClaimIntake = {
+    claim_id: form.claim_id.trim(),
+    require_documents: true,
+    entities: buildEntities(form),
+    documents,
+  };
+  if (form.narrative.trim()) claim.narrative = form.narrative.trim();
   return { claim, uploads };
 }
 

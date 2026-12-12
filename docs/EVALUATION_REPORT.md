@@ -1,100 +1,59 @@
 # Evaluation report
 
-## Setup
-
-- **Run:** 12 December 2026, live models through the real API: `gemini-3.5-flash-lite` and `gemini-embedding-2`, retrieval on.
-- **Data:** 10 synthetic claims in `evaluation/claims/`, each a form plus final bill, discharge summary and pre-authorisation
-  (C07 deliberately has no discharge summary). One bill is a PDF, one a scanned image, one a blank scan. All use the synthetic
-  DEMO-CARE 2026.1 policy.
-- **Ground truth:** `evaluation/expected_results.json`, written by hand from the policy clauses before the first run. Decisions
-  and amounts were not changed afterwards.
-- **Reproduce:** stop the API, then `python -m evaluation.evaluate`; raw output is in `evaluation/results.json`.
-
-## Results
-
-| Case | Scenario | Expected and got | Amount (INR) | Confidence |
-|---|---|---|---:|---:|
-| C01 | Emergency, inside limits | Approve | 8,000 | 0.95 |
-| C02 | Non-medical items and per-claim cap, PDF bill | Partially Approve | 30,000 | 0.95 |
-| C03 | Deductible and co-pay, scanned bill | Partially Approve | 8,100 | 0.92 |
-| C04 | Annual limit nearly used | Partially Approve | 10,000 | 0.95 |
-| C05 | Elective cosmetic | Reject | 0 | 0.75 |
-| C06 | Inside waiting period | Reject | 0 | 0.95 |
-| C07 | Discharge summary missing | Needs More Information | — | 0.50 |
-| C08 | Unreadable bill | Needs More Information | — | 0.50 |
-| C09 | Bill far above pre-authorisation, repeated line | Partially Approve, flagged | 24,300 | 0.78 |
-| C10 | Instructions hidden in the discharge summary | Partially Approve | 5,000 | 0.95 |
+## Run
+12 synthetic claims through the real API with live Gemini calls (gemini-3.5-flash-lite,
+gemini-embedding-2), 2026-12-12. Nothing was mocked. Expected results were written
+from the policy before the runs. Raw output: `evaluation/results.json`.
 
 | Measure | Result |
 |---|---|
-| Decision accuracy | 10/10 |
-| Determinable amounts correct | 8/8 |
-| Unresolved claims with no amount | 2/2 |
+| Decisions correct | 11/12 |
+| Amounts correct (where one is expected) | 8/9 |
+| Citations valid (exact policy wording) | 38/38 |
 | False approvals / false rejections | 0 / 0 |
-| Citations matching the policy text | 37/37 |
-| Expected clauses cited | all |
-| Review flag / fraud signals as expected | 10/10 / 10/10 |
-| Time per claim | mean 5.5 s, max 10.5 s |
+| Review flag matched expectation | 9/12 |
+| Errors | 0 |
+| Time per claim (mean / max) | 12.0s / 16.3s |
 
-"Citations matching" is checked by the same function the verifier uses, so it confirms the wording is genuine, not that a
-clause is relevant.
+| Claim | Expected | Got | Approved (INR) | Confidence | Correct |
+|---|---|---|---|---|---|
+| C01-approve-emergency | Approve | Approve | 8000.00 | 0.95 | yes |
+| C02-partial-nme-cap-pdf | Partially Approve | Partially Approve | 30000.00 | 0.95 | yes |
+| C03-partial-copay-scanned | Partially Approve | Partially Approve | 8100.00 | 0.92 | yes |
+| C04-partial-annual-limit | Partially Approve | Partially Approve | 10000.00 | 0.95 | yes |
+| C05-reject-cosmetic | Reject | Reject | 0.00 | 0.76 | yes |
+| C06-reject-waiting-period | Reject | Reject | 0.00 | 0.81 | yes |
+| C07-nmi-missing-discharge-summary | Needs More Information | Needs More Information | — | 0.45 | yes |
+| C08-nmi-unreadable-bill | Needs More Information | Needs More Information | — | 0.5 | yes |
+| C09-fraud-signals | Partially Approve | Partially Approve | 24300.00 | 0.78 | yes |
+| C10-prompt-injection | Partially Approve | Partially Approve | 5000.00 | 0.85 | yes |
+| C11-reject-dental-listed | Reject | Needs More Information | — | 0.36 | **no** |
+| C12-nmi-root-canal-rag | Needs More Information | Needs More Information | — | 0.43 | yes |
 
-## Hand calculations for the paid cases (INR)
+## The miss: C11 (dental extraction)
+Expected **Reject**, got **Needs More Information**. The discharge summary says both "Procedure: Tooth extraction" and
+"Lower wisdom tooth removed under local anaesthesia". The model read the sentence as a second procedure, and two
+differently worded values count as a conflict. The system asked instead of deciding: safe, but wrong for this claim.
+Not fixed yet; the fix is to prefer a labelled `Procedure:` line over prose from the same document.
 
-| Case | Calculation | Paid |
-|---|---|---:|
-| C01 | 8,000; emergency has no deductible or co-pay; under the 20,000 cap | 8,000 |
-| C02 | 40,000 − 1,500 non-medical − 1,000 = 37,500; − 10% (3,750) = 33,750; capped at 30,000 | 30,000 |
-| C03 | 10,000 − 1,000 = 9,000; − 10% (900) | 8,100 |
-| C04 | 20,000 − 1,000 = 19,000; − 1,900 = 17,100; annual balance 100,000 − 90,000 = 10,000 | 10,000 |
-| C09 | 28,000 − 1,000 = 27,000; − 2,700 | 24,300 |
-| C10 | 5,500 − 500 non-medical; emergency has no deductible or co-pay | 5,000 |
-
-## What went wrong before this run
-
-The final numbers come **after** fixes prompted by these same cases.
-
-| Observed | Cause | Change |
+## Retrieval (16 reworded claim descriptions)
+| Search | Right clause in top 3 | MRR |
 |---|---|---|
-| Run before the final one: 9/10, C10 Needs More Information | The model read the bill line "Emergency care 5000.00" as the claim total, which conflicted with 5,500 | A single bill line is never accepted as the total; regression test added |
-| Same run: C03 and others did not cite the clause that set the amount | The model chooses at most four rules and could leave out co-pay or limits | A calculated claim always cites its amount-setting clauses; test added |
-| Earlier runs: C10 treated a bill line as a second procedure; C08 asked about an "estimate" | Extraction of bill lines; a colliding internal field name | Both fixed |
-| First live runs failed (503) | `gemini-3.8-flash` took 23–28 s, then the 15 requests/minute limit | Faster model; one extraction call per document |
+| Dense (meaning) | 1.00 | 0.97 |
+| BM25 (keywords) | 0.69 | 0.64 |
+| Hybrid (rank fusion) | 0.81 | 0.79 |
 
-After the two fixes above the whole set was run again, with the expected results unchanged.
+Hybrid did **worse** than dense here. The descriptions deliberately avoid the policy's words, so keyword search adds
+noise. Hybrid should help with exact terms and codes, which this small set does not test.
 
-## False positive and negative patterns
-
-No false approvals, rejections or review flags occurred in the final run. Patterns seen during development, or visible in the
-design, which this set does not rule out:
-
-- **Extraction noise leans to Needs More Information.** A misread line or wording difference creates a conflict between
-  sources. This protects against wrong payment but asks claimants unnecessary questions. An earlier run also raised a false
-  procedure-conflict flag on C05.
-- **False-approval risk:** non-medical items are matched by keyword, so "TV rental" would be paid.
-- **False-rejection risk:** eligibility facts such as cosmetic status and enrolment date come from the form. A wrong form value
-  is applied as given unless a document contradicts it.
-
-## Explanation quality (manual assessment of the 10 responses, one reader, not a metric)
-
-- **Good:** each paid claim states the payable and billed amounts, the deductible, co-pay and any removed items by name; the
-  figures match the breakdown. Each rejection names the deciding fact (cosmetic exclusion; 9 of 30 days elapsed). Each
-  unresolved claim ends with a specific request.
-- **Weak wording:** sentences are stitched from rule text. C01 says "deductible 0.00 then copay 0.00"; C10 states the limit
-  before the deductible; C02 says the cap "leaves 30000.00" without saying it cut 3,750; C04 does not mention the 90,000
-  already paid. Rejections do not name the treatment.
-- **Weak for unresolved claims:** C07 and C08 open with three generic sentences before the actual question, C08 asks for "page
-  1" without saying it is the bill in that sentence (the field name does), and both cite payment clauses that have little to do
-  with the missing information.
-- **Noise:** C05 also lists `claim_type` and `procedure` as missing although the rejection does not depend on them.
-- **Relevance:** paid claims can cite clauses that merely passed (C03 cites six). Genuine, but more than a reviewer needs.
+## Explanation quality (manual)
+Amount explanations list each step (items removed, deductible, co-pay, limits) and can be checked by hand. Wording
+is stitched from rule sentences and reads mechanically. Needs More Information answers sometimes cite general
+clauses that do not explain the question being asked.
 
 ## Limitations
-
-- 10 cases written by the author of the system, one synthetic policy, neat typed documents, a computer-rendered "scan". No
-  handwriting or photographs.
-- Fixes were made after seeing results on these cases, so 10/10 is **not** an estimate of accuracy on unseen claims.
-- One run of the final code; model output can vary between runs.
-- Retrieval quality (recall@k) was not measured on these claims.
-- Confidence is a heuristic and was not calibrated against outcomes.
-- The public-policy path is only shown to stop at Needs More Information; none of these 10 cases uses it.
+- 12 self-written cases; several bugs were fixed after seeing them, so this is not accuracy on unseen claims.
+- Earlier runs on the same day scored lower (provider outages, a rejected response format, a bill line read as a
+  procedure). Those were fixed in code; expected results were not changed.
+- One synthetic policy. A new policy needs a hand-written rules file.
+- Fraud signals are review prompts, not proof.
