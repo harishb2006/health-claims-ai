@@ -1,3 +1,4 @@
+// The table of pipeline steps, with each step's status and result.
 import type { StageProgress } from '../services/api.ts';
 import { MODULE_DESCRIPTIONS, MODULE_ICON } from '../services/modules.ts';
 import type { ModuleResult } from '../types/claims.ts';

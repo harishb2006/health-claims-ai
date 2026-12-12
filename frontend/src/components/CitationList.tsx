@@ -1,3 +1,4 @@
+// Shows the policy clauses behind a decision. Each one opens to show its source text.
 import type { PolicyCitation } from '../types/claims.ts';
 
 interface CitationListProps {

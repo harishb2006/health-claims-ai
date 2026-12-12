@@ -1,3 +1,4 @@
+// Very small hash routing (#/new, #/claims/:id), so no router library is needed.
 import { useEffect, useState } from 'react';
 
 /** The part of the URL after "#", for example "/claims/65f…". */

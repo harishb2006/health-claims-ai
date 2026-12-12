@@ -1,3 +1,4 @@
+// One upload box for one document: choose a file, view it in a pop-up, or remove it.
 import { useCallback, useState } from 'react';
 import { ALLOWED_UPLOAD_EXTENSIONS, validateUploadFile } from '../services/format.ts';
 

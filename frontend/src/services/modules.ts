@@ -1,3 +1,4 @@
+// The description of each pipeline step and the icon for each status.
 export const MODULE_DESCRIPTIONS: Record<string, string> = {
   intake_check: 'Are the mandatory documents attached?',
   digitisation: 'Reading text from each document, including scans',

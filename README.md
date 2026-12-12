@@ -14,15 +14,15 @@ Claim form + 3 documents
  → 1 Intake check            are the required documents attached?
  → 2 Digitisation            native text; Gemini vision for scans and photos
  → 3 Extraction              facts with their source; do form and documents agree?
- → 4 Policy RAG              Qdrant dense + BM25, filtered to the selected policy version
+ → 4 Policy Agent (RAG)      dense + BM25 search of the policy version; may search again
  → 5 Coverage rules          eligibility, coverage, exclusions, waiting period   (Python)
  → 6 Financial calculation   non-medical items, deductible, co-pay, limits        (Python, Decimal)
- → 7 Fraud check             review flags only, never an automatic rejection
- → 8 Interpretation          Gemini picks and orders the rule explanations
+ → 7 Fraud Agent             rule checks + model; review flags only, never a rejection
+ → 8 Decision Review Agent   picks explanations and audits; cannot change money
  → 9 Verification            citations, amounts, consistency → final decision
 ```
 
-The model reads and explains. **Python decides and calculates.** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The models read, check and explain. **Python decides and calculates.** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run it
 
@@ -42,7 +42,7 @@ npm --prefix frontend run dev                 # http://localhost:5173
 Re-run the index command (API stopped) whenever files in `backend/knowledge_base/` change: the local Qdrant folder allows one
 process. Swagger UI is at `http://127.0.0.1:8000/docs`.
 
-**Free-tier limit:** Gemini allows 15 requests a minute and one claim uses several, so leave about 20 seconds between claims.
+**Free-tier limit:** Gemini allows 15 requests a minute and one claim can use 8 or more, so leave about a minute between claims.
 A rate-limit hit is shown as a processing failure, never as a claim decision.
 
 **Try it:** on *New claim*, pick an entry under **Load sample case** (synthetic inputs from `evaluation/claims/`), check the
@@ -69,9 +69,9 @@ form, then adjudicate.
 
 ## Evaluation and tests
 
-10 synthetic claims run against live Gemini on 12 December 2026: 10/10 decisions, 8/8 determinable amounts, 37/37 citations
-valid, 5.5 s on average. The cases are few, self-authored and were used to fix defects, so read the
-[report](docs/EVALUATION_REPORT.md) before quoting these numbers.
+There are 12 synthetic claims with expected outcomes written by hand. Measured results, with the date and pipeline version
+they belong to, are in the [evaluation report](docs/EVALUATION_REPORT.md). The cases are few, self-authored and were used to
+fix defects.
 
 ```bash
 backend/venv/bin/python -m unittest discover -s backend/tests -q     # offline, models faked
@@ -93,7 +93,7 @@ backend/venv/bin/python -m evaluation.evaluate             # live; stop the API 
 | `frontend/src/` | Claims list, new claim, claim result and policy pages |
 | `evaluation/` | Sample claims, expected outcomes, evaluation script and results |
 
-Demo walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+File-by-file guide: [docs/CODE_TOUR.md](docs/CODE_TOUR.md). Demo walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
 ## Limits
 
@@ -103,5 +103,6 @@ Demo walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 - Bill line items are read only when an amount has two decimals or a currency in front of it.
 - Uploads: TXT, PDF, PNG, JPEG; up to 5 MiB each, 12 pages per document and 30 per claim. Uploaded files are not
   kept after processing; the decision, with the facts extracted from them, is saved in MongoDB.
-- No login or per-user access control. Do not expose it publicly or load real patient data.
-- Not deployed; it runs locally.
+- No login. Submissions are rate limited (per browser id 5 in 10 minutes and 20 a day, per IP 10 a minute, 20 a minute in
+  total); a browser id can be cleared, so this is abuse control, not access control. Never load real patient data.
+- Not deployed; it runs locally. Hosting steps for Render and Vercel are in [docs/DEPLOY.md](docs/DEPLOY.md).

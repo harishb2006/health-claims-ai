@@ -1,3 +1,4 @@
+/* Styles for the app layout, tables, cards, forms and the document pop-up. */
 .workspace{min-height:100vh;display:flex;background:#f4f6fa;color:#17263f;font-family:Inter,system-ui,sans-serif}
 .rail{width:76px;flex:none;background:white;border-right:1px solid #dce2eb;display:flex;align-items:center;flex-direction:column;gap:28px;padding-top:16px}
 .mark{height:40px;width:40px;border-radius:12px;background:#134ca6;color:white;display:grid;place-items:center;font-size:20px;font-weight:700}
@@ -9,7 +10,7 @@
 .topbar-left{display:flex;align-items:center;gap:10px}.topbar strong{font-size:18px;letter-spacing:-.03em}
 .demo-pill{font-size:11px;font-weight:600;color:#475569;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:999px;padding:2px 9px}
 .canvas{max-width:1440px;margin:auto;padding:28px clamp(16px,3vw,48px)}
-.title-row,.tools,.modal-head{display:flex;align-items:center;gap:12px}.title-row,.modal-head{justify-content:space-between}
+.title-row,.tools{display:flex;align-items:center;gap:12px}.title-row{justify-content:space-between}
 .title-row{margin-bottom:20px;flex-wrap:wrap}.title-row h1{font-weight:650;line-height:1.2;letter-spacing:-.03em;font-size:clamp(22px,2.5vw,30px)}
 .primary{border-radius:8px;background:#245edb;color:white;padding:9px 16px;font-weight:600;font-size:13px;border:none}.primary:hover{background:#194dc0}
 .workspace button:not(:disabled),.workspace summary{cursor:pointer}.workspace button:disabled{opacity:.65}
@@ -23,7 +24,7 @@
 .btn-xs{border:1px solid #d4dce7;background:#fff;color:#1e293b;border-radius:6px;padding:4px 9px;font-size:12px;font-weight:600}.btn-xs:hover{background:#f1f5f9}
 .btn-danger-xs{border:1px solid #fecaca;background:#fff;color:#b91c1c;border-radius:6px;padding:4px 9px;font-size:12px;font-weight:600}.btn-danger-xs:hover{background:#fef2f2}
 .link{font-weight:600;color:#2356ad;background:none;border:none;padding:0}.link:hover{text-decoration:underline}
-.blank{text-align:center;padding:56px 16px;color:#64748b;font-size:13px}.blank h2{font-size:17px;font-weight:600;color:#243751;margin:10px 0 4px}
+.blank{text-align:center;padding:56px 16px;color:#64748b;font-size:13px}
 .status{border-radius:20px;padding:3px 10px;font-size:11px;font-weight:600;display:inline-block}
 .s0{background:#dcf6e9;color:#12653f}.s1{background:#fff1cc;color:#80500e}.s2{background:#ffe5e5;color:#982e2e}.s3{background:#e6edff;color:#284f9b}
 .s-proc{background:#dbeafe;color:#1d4ed8}.s-fail{background:#fee2e2;color:#b91c1c}
@@ -31,8 +32,8 @@
 .progress-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
 .progress-bar-track{height:8px;width:100%;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:12px 0 14px}
 .progress-bar-fill{height:100%;background:#245edb;border-radius:999px;transition:width .25s ease}
-.progress-bar-fill.done{background:#16a34a}.progress-bar-fill.failed{background:#dc2626}
-.notice,.more{padding:12px 18px;font-size:13px}.notice{color:#a12a36;background:#fff1f2;border-top:1px solid #fecdd3}.more{color:#2356ad;background:none;border:none;width:100%;text-align:left;border-top:1px solid #e3e8ef;font-weight:600}
+.progress-bar-fill.done{background:#16a34a}
+.notice{padding:12px 18px;font-size:13px;color:#a12a36;background:#fff1f2;border-top:1px solid #fecdd3}
 .workspace :focus-visible{outline:2px solid #599bff;outline-offset:2px}
 @media(max-width:640px){.topbar{height:56px}.canvas{padding:18px 12px}.tools{gap:8px;padding:12px}.refresh{margin:0}}
 
