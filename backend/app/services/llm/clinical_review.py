@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from ...core.config import Settings
 from ...schemas import BillLineItem
 from ...schemas.review import ClinicalReview
+from .explanation import ASK, checked_explanation
 from .extractor import _quote_matches
 from .model import chat_model
 
@@ -26,7 +27,7 @@ INSTRUCTIONS = (
     "return an empty list.\n"
     "2. item_labels: for every listed bill line, give its exact description and label it medical (treatment, "
     "medicine, room, procedure), non_medical (food, registration, toiletries, phone, TV, attendant) or unclear, "
-    "with a short reason. Do not invent lines."
+    "with a short reason. Do not invent lines.\n3. " + ASK
 )
 
 
@@ -73,7 +74,9 @@ def review_claim(text: str, line_items: Sequence[BillLineItem], invoke: Callable
 
     findings = [finding for finding in review.consistency_findings
                 if finding.quotes and all(_quote_matches(quote, quote, text) for quote in finding.quotes)][:8]
+    dropped = len(findings) != len(review.consistency_findings)
+    explanation = None if dropped else checked_explanation(review.explanation, text, lines)
     known = {item.description.casefold() for item in line_items}
     labels = list({label.description.casefold(): label for label in review.item_labels
                    if label.description.casefold() in known}.values())
-    return ClinicalReview(consistency_findings=findings, item_labels=labels)
+    return ClinicalReview(consistency_findings=findings, item_labels=labels, explanation=explanation or "")

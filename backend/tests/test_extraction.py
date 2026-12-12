@@ -52,7 +52,7 @@ class ExtractionTests(unittest.TestCase):
         self.assertIsNone(result.entities.billed_amount)
         issue, = result.clarifications
         self.assertEqual(issue.field, "billed_amount")
-        self.assertIn("disagree", issue.reason)
+        self.assertIn("different values", issue.reason)
         self.assertEqual(result.evidence[-1].page, 2)
         self.assertEqual(result.evidence[-1].document_id, "inv")
 

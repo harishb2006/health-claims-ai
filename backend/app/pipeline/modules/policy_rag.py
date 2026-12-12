@@ -69,25 +69,25 @@ def _search_lines(query: str, clauses: list) -> list[str]:
 
 
 def _judge_exclusions(deps, intake, text, clauses) -> tuple[list, list, list[str]]:
-    """Return (verdicts, the agent's searches, notes). Notes explain a failed or fallback check."""
+    """Return (verdicts, the agent's searches, its explanation, notes). Notes explain a failed check."""
     exclusion_ids = listed_exclusion_clause_ids(deps.knowledge_base, intake)
     if not exclusion_ids or not text:
-        return [], [], []
+        return [], [], None, []
     notes = []
     if deps.policy_agent is not None:
         try:
-            verdicts, searches = run_policy_agent(text, clauses, exclusion_ids, invoke=deps.policy_agent,
-                                                  search=_search_in_own_words(deps, intake))
-            return verdicts, searches, notes
+            verdicts, searches, explanation = run_policy_agent(
+                text, clauses, exclusion_ids, invoke=deps.policy_agent, search=_search_in_own_words(deps, intake))
+            return verdicts, searches, explanation, notes
         except Exception:
             notes.append("The agent could not finish; one direct model call was used instead.")
     exclusions = [hit for hit in clauses if hit.record_id in exclusion_ids]
     if deps.screen_exclusions is None:
-        return [], [], notes
+        return [], [], None, notes
     try:
-        return screen_exclusions(text, exclusions, deps.screen_exclusions), [], notes
+        return screen_exclusions(text, exclusions, deps.screen_exclusions), [], None, notes
     except Exception:
-        return [], [], [*notes, "UNAVAILABLE: the exclusion check could not run; a person should check exclusions."]
+        return [], [], None, [*notes, "UNAVAILABLE: the exclusion check could not run; a person should check exclusions."]
 
 
 def _skipped(reason: str):
@@ -107,7 +107,7 @@ def run(state, deps):
     first_hits = _retrieve(deps, intake, first_query)
     clauses = [hit for hit in first_hits if hit.binding and hit.citation]
     examples = [hit for hit in first_hits if not hit.binding]
-    verdicts, searches, notes = _judge_exclusions(deps, intake, text, clauses)
+    verdicts, searches, explanation, notes = _judge_exclusions(deps, intake, text, clauses)
 
     details = _search_lines(build_query(first_query), clauses)
     hits = {hit.record_id: hit for hit in first_hits}
@@ -133,4 +133,4 @@ def run(state, deps):
     if flagged:
         summary += f" Possible exclusion: {', '.join(flagged)}."
     status = "flagged" if flagged or notes else "passed"
-    return updates, result(KEY, LABEL, status, summary, details, citations)
+    return updates, result(KEY, LABEL, status, summary, details, citations, explanation)

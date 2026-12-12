@@ -212,7 +212,7 @@ class _Assessment:
         self.issues = {q.field: q for q in intake.clarifications}
         self.result = RuleAssessment(
             claim_id=intake.claim_id, decision=Decision.NEEDS_MORE_INFORMATION,
-            reasoning="Policy applicability or material claim facts require clarification.",
+            reasoning="We cannot decide this claim yet because some information is missing or unclear.",
             claimed_amount=facts.billed_amount, currency=facts.currency, review_required=True,
             missing_information=list(self.issues.values()), fraud_signals=self.signals)
         self.denied: list[str] = []
@@ -272,9 +272,9 @@ def _check_eligibility(claim: _Assessment, outside: bool):
     if outside or facts.active_member is False or before_enrollment:
         eligible = False
     claim.check("eligibility", eligible, {
-        True: "Active membership and service dates meet the policy terms.",
-        False: "Membership or service dates fall outside eligibility terms.",
-        None: "Membership or enrollment date requires confirmation."}[eligible])
+        True: "The member was covered on the treatment date.",
+        False: "This claim is not payable because the member was not covered on the treatment date.",
+        None: "We need to confirm the member was covered on the treatment date."}[eligible])
 
 
 def _check_coverage(claim: _Assessment) -> str:
@@ -288,9 +288,9 @@ def _check_coverage(claim: _Assessment) -> str:
     service = next(iter(categories)) if len(categories) == 1 else ""
     status = True if service in covered else False if service == "other" else None
     claim.check("coverage", status, {
-        True: "Service category is covered.",
-        False: "Confirmed category is excluded.",
-        None: "Service category is unconfirmed."}[status])
+        True: "This type of treatment is covered.",
+        False: "This claim is not payable because the policy covers only hospital admission and emergency care.",
+        None: "We could not tell whether this was a hospital admission or an emergency."}[status])
     if status is None:
         claim.ask("procedure", "Was this inpatient, emergency, or a confirmed other service?")
     return service
@@ -299,9 +299,16 @@ def _check_coverage(claim: _Assessment) -> str:
 def _check_cosmetic_exclusion(claim: _Assessment):
     cosmetic = claim.facts.elective_cosmetic
     claim.check("exclusion", None if cosmetic is None else not cosmetic, {
-        True: "Elective cosmetic treatment is excluded.",
-        False: "No elective cosmetic exclusion reported.",
-        None: "Elective cosmetic status is unknown."}[cosmetic])
+        True: "This claim is not payable because the policy does not cover cosmetic treatment done by choice.",
+        False: "This was not reported as cosmetic treatment.",
+        None: "We need to know whether this was cosmetic treatment done by choice."}[cosmetic])
+
+
+def _exclusion_question(clause_id: str, possible_exclusions: Sequence[ExclusionVerdict]) -> str:
+    """Used as both the rule's explanation and the question asked, so the reasoning says it once."""
+    quote = next(v.claim_quote for v in possible_exclusions if v.clause_id == clause_id)
+    return (f"Policy clause {clause_id} may exclude this treatment (\"{quote}\"). "
+            "Please confirm whether it applies.")
 
 
 def _check_listed_exclusions(claim: _Assessment,
@@ -313,7 +320,7 @@ def _check_listed_exclusions(claim: _Assessment,
     literal = _listed_exclusion(claim.terms("listed_exclusions")["exclusions"], claim.facts)
     if literal:
         clause_id, term = literal
-        claim.check("listed_exclusions", False, f"'{term}' is excluded by clause {clause_id}.",
+        claim.check("listed_exclusions", False, f"This claim is not payable because the policy does not cover '{term}' (clause {clause_id}).",
                     [claim.clause_citations[clause_id]])
         return []
     flagged = list(dict.fromkeys(
@@ -321,11 +328,12 @@ def _check_listed_exclusions(claim: _Assessment,
         if v.verdict in ("applies", "unclear") and v.clause_id in claim.clause_citations))
     if flagged:
         claim.record("listed_exclusions", "unknown",
-                     f"Policy search found exclusion clause {', '.join(flagged)} that may apply; "
-                     "a reviewer must confirm.",
+                     " ".join(_exclusion_question(c, possible_exclusions) for c in flagged),
                      [claim.clause_citations[c] for c in flagged])
+    elif not claim.facts.procedure:
+        claim.record("listed_exclusions", "unknown", "We cannot check the excluded list until the treatment is confirmed.")
     else:
-        claim.record("listed_exclusions", "pass", "No specific exclusion matches the procedure or diagnosis.")
+        claim.record("listed_exclusions", "pass", "This treatment is not on the list of things the policy excludes.")
     return flagged
 
 
@@ -334,8 +342,14 @@ def _check_waiting_period(claim: _Assessment, service: str):
     days = claim.terms("wait")["minimum_elapsed_days"].get(service)
     elapsed = (facts.service_start - facts.enrolled_on).days if facts.enrolled_on else None
     waited = None if days is None or elapsed is None else elapsed >= days
-    claim.check("wait", waited, "Waiting period cannot be verified." if waited is None else
-                f"{elapsed} calendar days elapsed against a {days}-day minimum.")
+    if waited is None:
+        sentence = "We could not check the waiting period."
+    elif waited:
+        sentence = f"The waiting period is complete: {elapsed} days since joining, {days} needed."
+    else:
+        sentence = (f"This claim is not payable because treatment was {elapsed} days after joining, "
+                    f"and the policy needs a wait of {days} days.")
+    claim.check("wait", waited, sentence)
 
 
 def _reject(claim: _Assessment) -> RuleAssessment:
@@ -344,7 +358,7 @@ def _reject(claim: _Assessment) -> RuleAssessment:
     result.approved_amount = Decimal("0.00")
     result.reasoning = " ".join(claim.denied)
     result.review_required = bool(claim.signals)
-    claim.record("decision", "fail", "A verified disqualifier independently determines zero payable.")
+    claim.record("decision", "fail", "So nothing will be paid.")
     return result
 
 
@@ -353,9 +367,7 @@ def _ask_about_flagged_clauses(claim: _Assessment, flagged: list[str],
     if not flagged:
         return
     for clause_id in flagged:
-        quote = next(v.claim_quote for v in possible_exclusions if v.clause_id == clause_id)
-        claim.ask(f"exclusion_{clause_id}", f"Policy clause {clause_id} may exclude this treatment (\"{quote}\"). "
-                                            "Please confirm whether it applies.")
+        claim.ask(f"exclusion_{clause_id}", _exclusion_question(clause_id, possible_exclusions))
     claim.result.fraud_signals.append(FraudSignal(
         code="possible_policy_exclusion", evidence_ids=flagged,
         description=f"Possible policy exclusion {', '.join(flagged)} found by policy search."))
@@ -365,9 +377,9 @@ def _ask_for_payment_facts(claim: _Assessment):
     facts = claim.facts
     currency = claim.terms("member_share")["currency"]
     if not _whole_paise(facts.billed_amount) or facts.billed_amount == 0:
-        claim.ask("billed_amount", "Please confirm a positive bill in whole minor units within the supported range.")
+        claim.ask("billed_amount", "Please confirm the total bill amount.")
     if not _whole_paise(facts.prior_annual_payments):
-        claim.ask("prior_annual_payments", "Please confirm prior annual payments in whole minor units.")
+        claim.ask("prior_annual_payments", "Please confirm how much was already paid this year.")
     if facts.currency != currency:
         claim.ask("currency", f"Please confirm the bill in {currency}.")
     for field in ("active_member", "enrolled_on", "elective_cosmetic"):
@@ -376,8 +388,8 @@ def _ask_for_payment_facts(claim: _Assessment):
 
 
 def _defer_payment(claim: _Assessment) -> RuleAssessment:
-    claim.record("member_share", "unknown", "Payment deferred pending clarification.")
-    claim.record("limits", "unknown", "Final capped payment cannot be established.")
+    claim.record("member_share", "unknown", "The amount will be worked out once this is cleared up.")
+    claim.record("limits", "unknown", "The amount will be worked out once this is cleared up.")
     claim.record("decision", "unknown", claim.result.reasoning)
     return claim.result
 
@@ -420,14 +432,19 @@ def _calculate_payment(claim: _Assessment, service: str) -> RuleAssessment:
         result.decision = Decision.REJECT
     else:
         result.decision = Decision.PARTIALLY_APPROVE
-    result.reasoning = (f"Policy member share and limits leave {payable:.2f} {claim.facts.currency} "
-                        f"payable on {bill:.2f} billed.")
+    money = claim.facts.currency
+    if payable == bill:
+        result.reasoning = f"The full bill of {money} {bill:.2f} will be paid."
+    elif payable == 0:
+        result.reasoning = "Nothing will be paid: no amount is left after the policy deductions and limits."
+    else:
+        result.reasoning = f"{money} {payable:.2f} of the {money} {bill:.2f} bill will be paid."
     result.review_required = bool(claim.signals)
     if non_medical:
         listed = ", ".join(f"{item.description} {item.amount:.2f}" for item in non_medical)
-        claim.record("non_medical", "pass", f"Removed non-medical items of {excluded:.2f}: {listed}.")
-    claim.record("member_share", "pass", f"Applied deductible {deductible:.2f} then copay {copay:.2f}.")
-    claim.record("limits", "pass", f"Per-claim limit leaves {capped:.2f}; annual balance is {remaining:.2f}.")
+        claim.record("non_medical", "pass", f"The policy does not pay for non-medical items, so {excluded:.2f} was removed: {listed}.")
+    claim.record("member_share", "pass", f"Your own share is a fixed deductible of {deductible:.2f} and then a co-pay of {copay:.2f}.")
+    claim.record("limits", "pass", f"The per-claim limit allows {capped:.2f}, and {remaining:.2f} is left of the yearly limit.")
     claim.record("decision", "pass", result.reasoning)
     return result
 

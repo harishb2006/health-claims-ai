@@ -1,5 +1,6 @@
 """The three agents (Policy, Fraud, Decision Review) with fake models."""
 import unittest
+from unittest.mock import patch
 from decimal import Decimal
 
 from langchain_core.messages import AIMessage, ToolMessage
@@ -175,6 +176,12 @@ class DecisionReviewTests(unittest.TestCase):
     def test_an_invented_quote_is_dropped(self):
         response = run(review_decision=answer(("Invented", "Patient had a heart transplant")))
         self.assertEqual(response.confidence_score, run(review_decision=answer()).confidence_score)
+        self.assertFalse(response.review_required)
+
+    def test_a_pre_authorisation_amount_is_never_a_concern(self):
+        # The quote is really in the claim, so only the pre-auth rule can drop it.
+        with patch("backend.app.services.llm.decision_review._quote_matches", return_value=True):
+            response = run(review_decision=answer(("Paid less than approved", "Approved amount: INR 10000.00")))
         self.assertFalse(response.review_required)
 
     def test_a_wrong_decision_in_the_answer_changes_nothing(self):

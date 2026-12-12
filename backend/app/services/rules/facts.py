@@ -128,7 +128,7 @@ def _resolve_field(field: str, items: list[FactEvidence]):
     if field in DESCRIPTIVE_FIELDS:
         confirmed = {key for key in values if any(seen in key for seen in confirmed)}
     if field not in LIST_FIELDS and len(values) > 1:
-        return None, f"The sources disagree about {label}. Which value is correct?"
+        return None, f"Your documents give different values for the {label}. Which one is correct?"
     if confirmed != values.keys() and field not in ADVISORY_FIELDS:
         return None, f"Please confirm the uncertain {label} against the original record."
     return (list(values.values()) if field in LIST_FIELDS else next(iter(values.values()))), None

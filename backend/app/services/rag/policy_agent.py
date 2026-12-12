@@ -10,6 +10,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 
 from ...core.config import Settings
 from ...schemas.evidence import ExclusionVerdict, RankedEvidence
+from ..llm.explanation import ASK, checked_explanation
 from ..llm.model import chat_model
 from .exclusion_screen import INSTRUCTIONS as VERDICT_RULES
 from .exclusion_screen import screen_exclusions
@@ -21,7 +22,7 @@ INSTRUCTIONS = (
     VERDICT_RULES + "\nYou are the policy agent. You are given the claim and the clauses a first search "
     f"found. Exclusions may use different words than the claim, so search up to {MAX_SEARCHES} more times "
     "with other wording for the treatment (a plain name, the body part or the medical speciality). "
-    "Then call submit_verdicts for every exclusion clause you have seen."
+    "Then call submit_verdicts for every exclusion clause you have seen. " + ASK
 )
 
 
@@ -37,7 +38,8 @@ TOOLS = [
         "verdicts": {"type": "array", "items": {"type": "object", "properties": {
             "clause_id": {"type": "string"},
             "verdict": {"type": "string", "enum": ["applies", "unclear", "not_applicable"]},
-            "claim_quote": {"type": "string"}}, "required": ["clause_id", "verdict", "claim_quote"]}}}),
+            "claim_quote": {"type": "string"}}, "required": ["clause_id", "verdict", "claim_quote"]}},
+        "explanation": {"type": "string", "description": "What you searched and found, in plain words"}}),
 ]
 
 
@@ -64,8 +66,9 @@ def _listing(clauses: list[RankedEvidence]) -> str:
 
 def run_policy_agent(claim_text: str, first_hits: list[RankedEvidence], exclusion_ids: set[str], *,
                      search: Callable[[str], list[RankedEvidence]],
-                     invoke: Callable) -> tuple[list[ExclusionVerdict], list[tuple[str, list[RankedEvidence]]]]:
-    """Return the checked verdicts and the agent's own searches as (query, hits) pairs."""
+                     invoke: Callable) -> tuple[list[ExclusionVerdict], list[tuple[str, list[RankedEvidence]]],
+                                                str | None]:
+    """Return the checked verdicts, the agent's own searches as (query, hits) pairs, and its explanation."""
     searches = []
     seen = {hit.record_id: hit for hit in first_hits}
     messages = [SystemMessage(INSTRUCTIONS),
@@ -79,7 +82,13 @@ def run_policy_agent(claim_text: str, first_hits: list[RankedEvidence], exclusio
             args = call.get("args") or {}
             if call["name"] == "submit_verdicts":
                 exclusions = [hit for hit in seen.values() if hit.record_id in exclusion_ids]
-                return screen_exclusions(claim_text, exclusions, lambda _messages: args), searches
+                answered = {"verdicts": args.get("verdicts")}
+                verdicts = screen_exclusions(claim_text, exclusions, lambda _messages: answered)
+                # A dropped verdict means the explanation may describe something we rejected.
+                if len(verdicts) != len(args.get("verdicts") or []):
+                    return verdicts, searches, None
+                sources = [claim_text, *(f"{hit.record_id} {hit.excerpt}" for hit in seen.values())]
+                return verdicts, searches, checked_explanation(args.get("explanation"), *sources)
             query = str(args.get("query", "")).strip()
             if call["name"] != "search_policy" or not query or len(searches) >= MAX_SEARCHES:
                 answer = "Search limit reached. Call submit_verdicts now."

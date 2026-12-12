@@ -1,5 +1,6 @@
 // Claim result: decision, amount breakdown, citations, and one row/tab per pipeline module (polls while running).
 import { useEffect, useState } from 'react';
+import { AiExplanations } from '../components/AiExplanations.tsx';
 import { CitationList } from '../components/CitationList.tsx';
 import { DecisionBadge } from '../components/DecisionBadge.tsx';
 import { DecisionPanel } from '../components/DecisionPanel.tsx';
@@ -98,6 +99,7 @@ function ModuleDetail({ module }: { module: ModuleResult }) {
         <p><strong>{module.summary}</strong></p>
         <ul className="details">{module.details.map((line, i) => <li key={i}>{line}</li>)}</ul>
       </section>
+      <AiExplanations modules={[module]} />
       {module.citations.length > 0 && <CitationList citations={module.citations} />}
     </div>
   );
@@ -155,6 +157,7 @@ export function ClaimDetailPage({ recordId }: { recordId: string }) {
         <div className="stack">
           <ProgressCard steps={record.steps} />
           {result && <DecisionPanel result={result} />}
+          <AiExplanations modules={modules} />
           <ModuleTable steps={record.steps} modules={modules} open={setTab} />
         </div>
       )}

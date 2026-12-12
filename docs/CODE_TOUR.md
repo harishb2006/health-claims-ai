@@ -43,6 +43,7 @@ The one sentence to remember: **the model reads and explains; plain Python decid
 | `llm/extractor.py` | Pulls facts from documents; each fact must quote its source |
 | `llm/clinical_review.py` | The Fraud Agent's model call: do the documents fit together? Which bill lines look non-medical? |
 | `llm/decision_review.py` | The Decision Review Agent's model call: choose explanations and list quoted concerns |
+| `llm/explanation.py` | The agents' "what I did" text; hidden if it states a number the claim and policy never did |
 | `llm/explainer.py` | Plain explanation selector, and the checks on any explanation |
 | `rag/embeddings.py` | Text to vectors with Gemini |
 | `rag/indexer.py` | Loads policy clauses and past decisions into Qdrant |
@@ -106,6 +107,7 @@ The one sentence to remember: **the model reads and explains; plain Python decid
 | `src/components/DecisionBadge.tsx` | Coloured decision label |
 | `src/components/CitationList.tsx` | Policy citations |
 | `src/components/ModuleTable.tsx` | Step table |
+| `src/components/AiExplanations.tsx` | What each AI agent says it did |
 | `src/components/Sidebar.tsx` | Menu |
 | `src/services/api.ts` | All calls to the backend |
 | `src/services/claimForm.ts` | Form fields, checks and request building |
