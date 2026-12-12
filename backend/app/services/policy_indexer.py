@@ -1,4 +1,7 @@
-"""Index only the versioned policy manifest and its nonbinding examples."""
+"""Index the policy manifest's clauses and its nonbinding historical examples into Qdrant.
+
+Each record gets a dense vector and a BM25 sparse vector; stable IDs make re-indexing idempotent.
+"""
 import hashlib
 import json
 import math

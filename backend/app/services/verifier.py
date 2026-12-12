@@ -1,4 +1,7 @@
-"""Independent verification of adjudication drafts against the knowledge base and deterministic rules."""
+"""Independently verify a draft decision against the knowledge base and the rule results.
+
+Citations must match real clause text, and amounts must equal the rule engine's.
+"""
 import json
 from collections.abc import Sequence
 from decimal import Decimal
@@ -16,7 +19,7 @@ from ..schemas.claim import IntakeAssessment
 from ..schemas.decision import AdjudicationDraft, VerificationResult
 from ..schemas.evidence import RankedEvidence
 from ..schemas.rules import RuleAssessment
-from .claim_validator import KB
+from .claim_validator import KB, executable_rules
 from .confidence import score_confidence
 from .rule_engine import PolicyDataError
 
@@ -55,7 +58,8 @@ def _load_kb_sources(knowledge_base: Path) -> tuple[dict[tuple[str, str], dict[s
         raise PolicyDataError("Could not load knowledge base source documents") from exc
 
 
-def _resolve_scope(intake: IntakeAssessment, rules: RuleAssessment) -> tuple[str, str] | None:
+def _resolve_scope(intake: IntakeAssessment, rules: RuleAssessment,
+                   knowledge_base: Path = KB) -> tuple[str, str] | None:
     policy_id = intake.entities.policy_id
     if not policy_id:
         return None
@@ -63,8 +67,8 @@ def _resolve_scope(intake: IntakeAssessment, rules: RuleAssessment) -> tuple[str
         return (policy_id, intake.applicable_policy_version)
     if (
         rules.decision == Decision.REJECT
-        and policy_id == "DEMO-CARE"
         and intake.entities.policy_version
+        and executable_rules(policy_id, intake.entities.policy_version, knowledge_base)
     ):
         return (policy_id, intake.entities.policy_version)
     return None
@@ -114,6 +118,32 @@ def _ungrounded_reasoning(draft: AdjudicationDraft, rules: RuleAssessment) -> bo
     return bool(remainder.strip())
 
 
+def money_issues(decision: Decision, claimed: Decimal | None, approved: Decimal | None, breakdown) -> list[str]:
+    """The money invariant every claim must satisfy, exact to the paisa.
+
+    claimed - non-medical - deductible - co-pay - per-claim cut - annual cut = approved
+    """
+    if decision == Decision.NEEDS_MORE_INFORMATION:
+        if approved is not None or breakdown is not None:
+            return ["Needs More Information requires a null payable amount and no financial breakdown."]
+        return []
+    issues = []
+    if decision == Decision.REJECT and approved != Decimal("0"):
+        issues.append("Reject requires zero payable amount.")
+    if decision in {Decision.APPROVE, Decision.PARTIALLY_APPROVE} and breakdown is None:
+        issues.append("A payable claim requires a financial breakdown.")
+    if approved is None:
+        return issues
+    if claimed is not None and approved > claimed:
+        issues.append("Approved amount cannot exceed the claimed amount.")
+    if breakdown is not None:
+        cuts = (breakdown.excluded_amount + breakdown.deductible_amount + breakdown.copay_amount
+                + breakdown.per_claim_cap_reduction + breakdown.annual_cap_reduction)
+        if claimed is None or claimed - cuts != approved:
+            issues.append("Financial breakdown does not add up to the approved amount.")
+    return issues
+
+
 def _verify_amounts_and_outcome(
     intake: IntakeAssessment,
     rules: RuleAssessment,
@@ -134,13 +164,8 @@ def _verify_amounts_and_outcome(
     decision = draft.decision
     approved = draft.approved_amount
     claimed = draft.claimed_amount
-    if decision == Decision.NEEDS_MORE_INFORMATION:
-        if approved is not None or draft.financial_breakdown is not None:
-            issues.append("Needs More Information requires a null payable amount and no financial breakdown.")
-    elif decision == Decision.REJECT:
-        if approved != Decimal("0"):
-            issues.append("Reject requires zero payable amount.")
-    elif decision == Decision.APPROVE:
+    issues.extend(money_issues(decision, claimed, approved, draft.financial_breakdown))
+    if decision == Decision.APPROVE:
         if approved is None or approved <= 0:
             issues.append("Approve requires a positive payable amount.")
         elif claimed is not None and approved != claimed:
@@ -189,7 +214,7 @@ def verify_adjudication(
         raise VerificationError("Rule assessment does not match intake claim facts")
 
     policy_clauses, historical_ids = _load_kb_sources(knowledge_base)
-    scope = _resolve_scope(intake, rules)
+    scope = _resolve_scope(intake, rules, knowledge_base)
     issues: list[str] = []
 
     verified_hits: list[RankedEvidence] = []
@@ -301,6 +326,8 @@ def verify_adjudication(
                 deductible_amount=rules.financial_breakdown.deductible_amount,
                 copay_amount=rules.financial_breakdown.copay_amount,
                 excluded_amount=rules.financial_breakdown.excluded_amount,
+                per_claim_cap_reduction=rules.financial_breakdown.per_claim_cap_reduction,
+                annual_cap_reduction=rules.financial_breakdown.annual_cap_reduction,
             )
             if rules.financial_breakdown is not None
             else None

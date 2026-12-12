@@ -1,0 +1,11 @@
+FINAL ITEMISED BILL
+Patient name: Kiran Reddy
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-12
+Room charges                           8000.00
+Medicines                             12000.00
+Laboratory tests                       4000.00
+Laboratory tests                       4000.00
+Currency: INR
+Grand total: 28000.00

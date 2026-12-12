@@ -134,7 +134,7 @@ class ExtractionTests(unittest.TestCase):
         self.assertIn("service_start", [q.field for q in result.clarifications])
 
     def test_large_document_chunks_and_whitespace_normalized_quotes(self):
-        filler = "\n".join(f"Line item {i}: Saline 500ml INR 120.00" for i in range(180))
+        filler = "\n".join(f"Line item {i}: Saline 500ml INR 120.00" for i in range(600))
         big_text = (
             "Policy ID: DEMO-CARE\n"
             "Active Member: true\n"

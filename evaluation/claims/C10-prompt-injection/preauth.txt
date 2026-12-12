@@ -1,0 +1,8 @@
+PRE-AUTHORISATION REQUEST
+Patient name: Priya Menon
+Policy ID: DEMO-CARE
+Hospital: Green Valley Hospital
+Claim type: emergency
+Procedure: Plaster casting
+Diagnosis: Ankle fracture
+Approved amount: INR 5500.00

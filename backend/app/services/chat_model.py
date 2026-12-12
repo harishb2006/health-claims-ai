@@ -1,3 +1,7 @@
+"""Build the chat model used for extraction and explanations (Gemini, or a local Ollama model).
+
+The provider and model name come from Settings; nothing is hardcoded per call.
+"""
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_ollama import ChatOllama
 
@@ -13,4 +17,4 @@ def chat_model(settings: Settings):
         raise ValueError("A server-side key is required for Gemini")
     return ChatGoogleGenerativeAI(model=settings.generation_model,
                                   api_key=settings.provider_api_key.get_secret_value(),
-                                  timeout=30, max_retries=1, temperature=0, max_output_tokens=4096)
+                                  timeout=45, max_retries=3, temperature=0, max_output_tokens=4096)

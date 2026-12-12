@@ -93,6 +93,95 @@
         ],
         "rationale": "Prior annual payments are unknown. Request the member benefit balance."
       }
+    },
+    {
+      "example_id": "HIST-05",
+      "facts": {
+        "active_member": true,
+        "enrolled_on": "2026-01-01",
+        "service_date": "2026-04-10",
+        "service": "inpatient",
+        "elective_cosmetic": false,
+        "currency": "INR",
+        "billed_amount": "10500.00",
+        "prior_annual_payments": "0.00"
+      },
+      "expected": {
+        "decision": "Partially Approve",
+        "approved_amount": "8100.00",
+        "clause_ids": [
+          "DC-8",
+          "DC-4",
+          "DC-5",
+          "DC-6"
+        ],
+        "rationale": "Remove INR 500 of food and registration charges as non-medical, leaving 10000. Deduct 1000, then deduct 900 copay."
+      }
+    },
+    {
+      "example_id": "HIST-06",
+      "facts": {
+        "active_member": true,
+        "enrolled_on": "2026-02-20",
+        "service_date": "2026-03-05",
+        "service": "inpatient",
+        "elective_cosmetic": false,
+        "currency": "INR",
+        "billed_amount": "18000.00",
+        "prior_annual_payments": "0.00"
+      },
+      "expected": {
+        "decision": "Reject",
+        "approved_amount": "0.00",
+        "clause_ids": [
+          "DC-4"
+        ],
+        "rationale": "Inpatient admission 13 days after enrollment falls inside the 30-day waiting period."
+      }
+    },
+    {
+      "example_id": "HIST-07",
+      "facts": {
+        "active_member": true,
+        "enrolled_on": "2026-01-01",
+        "service_date": "2026-05-02",
+        "service": "inpatient",
+        "elective_cosmetic": false,
+        "currency": "INR",
+        "billed_amount": "22000.00",
+        "prior_annual_payments": "0.00"
+      },
+      "expected": {
+        "decision": "Needs More Information",
+        "approved_amount": null,
+        "clause_ids": [
+          "DC-7"
+        ],
+        "rationale": "The discharge summary was not submitted, so the service type and admission could not be confirmed. Request the discharge summary."
+      }
+    },
+    {
+      "example_id": "HIST-08",
+      "facts": {
+        "active_member": true,
+        "enrolled_on": "2026-01-01",
+        "service_date": "2026-06-12",
+        "service": "inpatient",
+        "elective_cosmetic": false,
+        "currency": "INR",
+        "billed_amount": "25000.00",
+        "prior_annual_payments": "0.00"
+      },
+      "expected": {
+        "decision": "Partially Approve",
+        "approved_amount": "21600.00",
+        "clause_ids": [
+          "DC-4",
+          "DC-5",
+          "DC-6"
+        ],
+        "rationale": "Final bill of 25000 exceeded the 15000 pre-authorisation, so it was flagged for review. Policy terms still apply: deduct 1000, then 2400 copay."
+      }
     }
   ]
 }

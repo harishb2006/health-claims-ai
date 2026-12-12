@@ -15,10 +15,12 @@ from backend.app.services.retrieval_service import retrieve
 from backend.app.services.rule_engine import evaluate_rules
 from backend.tests.test_retrieval import embed
 
+CORE_EXAMPLES = {"HIST-01", "HIST-02", "HIST-03", "HIST-04"}  # rule-engine fixtures; later examples are advisory narratives
+
 
 def cases():
     history = json.loads((KB / "historical_examples/demo-care.json").read_text())
-    for row in history["examples"]:
+    for row in (r for r in history["examples"] if r["example_id"] in CORE_EXAMPLES):
         facts = dict(row["facts"], policy_id=history["policy_id"])
         facts["service_start"] = facts.pop("service_date")
         facts["procedure"] = facts.pop("service")

@@ -1,0 +1,8 @@
+PRE-AUTHORISATION REQUEST
+Patient name: Kiran Reddy
+Policy ID: DEMO-CARE
+Hospital: Green Valley Hospital
+Claim type: inpatient
+Procedure: Antibiotic therapy
+Diagnosis: Typhoid fever
+Approved amount: INR 10000.00

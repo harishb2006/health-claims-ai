@@ -1,0 +1,9 @@
+FINAL ITEMISED BILL
+Patient name: Priya Menon
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-10
+Emergency care                         5000.00
+Television charges                      500.00
+Currency: INR
+Grand total: 5500.00

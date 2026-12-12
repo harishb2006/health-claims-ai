@@ -1,0 +1,9 @@
+FINAL ITEMISED BILL
+Patient name: Sanjay Kumar
+Hospital: Green Valley Hospital
+Admission date: 2026-03-01
+Discharge date: 2026-03-03
+Room charges                           7000.00
+Surgery charges                       21000.00
+Currency: INR
+Grand total: 28000.00

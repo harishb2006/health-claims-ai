@@ -1,4 +1,7 @@
-"""Policy-scoped hybrid evidence retrieval over the M03 collection."""
+"""Hybrid search over one policy version: dense + BM25, merged with reciprocal rank fusion.
+
+Filters keep results to the selected policy and version, so policies never mix.
+"""
 import math
 from collections import Counter, defaultdict
 from collections.abc import Callable

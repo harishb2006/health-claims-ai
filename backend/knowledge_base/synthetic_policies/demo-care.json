@@ -41,6 +41,11 @@
       "clause_id": "DC-7",
       "section": "Decision order",
       "text": "First establish the applicable policy, version and service facts. Material uncertainty affecting a decision requires Needs More Information with null payable. A verified independent disqualifier yields Reject with zero even when unrelated payment inputs are missing. Otherwise require a positive INR bill in whole paise and verified prior annual payments. Never infer zero utilization. Unsupported or conflicting material inputs require clarification. Apply deductible, copay, service cap and annual remainder in order. Approve when payment equals the bill, Partially Approve when strictly between zero and the bill, and Reject when policy terms reduce payment to zero."
+    },
+    {
+      "clause_id": "DC-8",
+      "section": "Non-medical expenses",
+      "text": "Non-medical expenses are not payable: registration and documentation charges, attendant and visitor charges, food and beverages, toiletries, telephone, television and internet charges. Remove them from the itemised bill before applying the deductible, copay and limits."
     }
   ]
 }

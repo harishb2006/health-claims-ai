@@ -1,14 +1,15 @@
+// TypeScript copies of the backend's Pydantic response and request models.
 export type Decision =
   | 'Approve'
   | 'Partially Approve'
   | 'Reject'
   | 'Needs More Information';
 
-export type SourceType = 'synthetic_policy' | 'public_policy';
+type SourceType = 'synthetic_policy' | 'public_policy';
 
-export type RuleResultStatus = 'pass' | 'fail' | 'unknown';
+type RuleResultStatus = 'pass' | 'fail' | 'unknown';
 
-export interface SupportingDocument {
+interface SupportingDocument {
   document_id: string;
   document_type?: string | null;
   file_name?: string | null;
@@ -33,6 +34,8 @@ export interface ExtractedClaimEntities {
   service_end?: string | null;
   billed_amount?: string | null;
   currency?: string | null;
+  patient_name?: string | null;
+  preauth_amount?: string | null;
 }
 
 export interface ClaimIntake {
@@ -41,6 +44,7 @@ export interface ClaimIntake {
   narrative?: string | null;
   entities?: ExtractedClaimEntities | null;
   documents?: SupportingDocument[] | null;
+  require_documents?: boolean;
 }
 
 export interface PolicyCitation {
@@ -51,7 +55,7 @@ export interface PolicyCitation {
   page?: number | null;
 }
 
-export interface RetrievedEvidence {
+interface RetrievedEvidence {
   evidence_id: string;
   excerpt: string;
   source_document_id: string;
@@ -59,26 +63,39 @@ export interface RetrievedEvidence {
   relevance_score?: number | null;
 }
 
-export interface RuleEvaluationResult {
+interface RuleEvaluationResult {
   rule_id: string;
   result: RuleResultStatus;
   explanation: string;
   policy_citations?: PolicyCitation[] | null;
 }
 
-export interface FinancialBreakdown {
+interface FinancialBreakdown {
   deductible_amount?: string | null;
   copay_amount?: string | null;
   excluded_amount?: string | null;
+  per_claim_cap_reduction?: string | null;
+  annual_cap_reduction?: string | null;
 }
 
-export interface FraudSignal {
+type ModuleStatus = 'passed' | 'flagged' | 'failed' | 'not_run';
+
+export interface ModuleResult {
+  module_id: string;
+  name: string;
+  status: ModuleStatus;
+  summary: string;
+  details: string[];
+  citations: PolicyCitation[];
+}
+
+interface FraudSignal {
   code: string;
   description: string;
   evidence_ids?: string[] | null;
 }
 
-export interface MissingInformation {
+interface MissingInformation {
   field: string;
   reason: string;
 }
@@ -99,24 +116,10 @@ export interface AdjudicationResponse {
   rule_results?: RuleEvaluationResult[] | null;
   fraud_signals?: FraudSignal[] | null;
   missing_information?: MissingInformation[] | null;
+  modules?: ModuleResult[] | null;
 }
 
-export interface ExtractedPage {
-  page: number;
-  text: string;
-  method: string;
-  uncertain: boolean;
-}
-
-export interface DocumentExtractionResponse {
-  document_id: string;
-  file_name: string;
-  mime_type: string;
-  pages: ExtractedPage[];
-  has_uncertain_pages: boolean;
-}
-
-export interface PolicyClauseSummary {
+interface PolicyClauseSummary {
   clause_id: string;
   section?: string | null;
   page?: number | null;
@@ -142,41 +145,4 @@ export interface PolicyCatalogResponse {
   synthetic_only_notice: string;
   policies: PolicySummary[];
   historical_examples_count: number;
-}
-
-export interface DemoClaimSample {
-  supporting_bill?: string | null;
-  sample_id: string;
-  title: string;
-  description: string;
-  expected_decision: Decision;
-  claim: ClaimIntake;
-}
-
-export interface DemoClaimsResponse {
-  synthetic_only_notice: string;
-  samples: DemoClaimSample[];
-}
-
-export type TriStateBool = '' | 'true' | 'false';
-
-export interface ClaimFormState {
-  claim_id: string;
-  policy_id: string;
-  policy_version: string;
-  narrative: string;
-  procedure: string;
-  claim_type: string;
-  diagnosis: string;
-  provider: string;
-  symptoms: string;
-  policy_terms: string;
-  active_member: TriStateBool;
-  elective_cosmetic: TriStateBool;
-  enrolled_on: string;
-  service_start: string;
-  service_end: string;
-  billed_amount: string;
-  currency: string;
-  prior_annual_payments: string;
 }

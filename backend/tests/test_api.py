@@ -1,57 +1,25 @@
-import io
 import json
 import os
 import tempfile
 import time
 import unittest
 from decimal import Decimal
-from pathlib import Path
 from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
-from PIL import Image
 from qdrant_client import QdrantClient
 
 from backend.app.core.config import Settings
 from backend.app.main import create_app
 from backend.app.pipeline.adjudication import PipelineDeps, make_retriever
 from backend.app.schemas import AdjudicationResponse, ClaimIntake, Decision
-from backend.app.schemas.api import DemoClaimsResponse, DocumentExtractionResponse, PolicyCatalogResponse
+from backend.app.schemas.api import PolicyCatalogResponse
 from backend.app.services.claim_validator import KB
 from backend.app.services.document_processor import MAX_BYTES
 from backend.app.services.policy_indexer import index_policies
 from backend.app.services.retrieval_service import RetrievalError
-from backend.app.services.rule_engine import evaluate_rules
-from backend.tests.test_adjudicator import selection
+from backend.tests.test_adjudicator import cases, selection
 from backend.tests.test_retrieval import embed
-
-
-def pdf_bytes(text: str = "Inpatient discharge summary") -> bytes:
-    stream = f"BT /F1 12 Tf 10 60 Td ({text}) Tj ET".encode("latin-1")
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        f"<< /Length {len(stream)} >>\nstream\n".encode() + stream + b"\nendstream",
-    ]
-    data = bytearray(b"%PDF-1.4\n")
-    offsets = [0]
-    for idx, obj in enumerate(objects, 1):
-        offsets.append(len(data))
-        data.extend(f"{idx} 0 obj\n".encode() + obj + b"\nendobj\n")
-    start = len(data)
-    data.extend(b"xref\n0 6\n0000000000 65535 f \n")
-    for offset in offsets[1:]:
-        data.extend(f"{offset:010d} 00000 n \n".encode())
-    data.extend(f"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{start}\n%%EOF".encode())
-    return bytes(data)
-
-
-def png_bytes() -> bytes:
-    buf = io.BytesIO()
-    Image.new("RGB", (32, 32), color="white").save(buf, format="PNG")
-    return buf.getvalue()
 
 
 class ApiIntegrationTests(unittest.TestCase):
@@ -59,9 +27,7 @@ class ApiIntegrationTests(unittest.TestCase):
         self.qdrant = QdrantClient(":memory:")
         self.addCleanup(self.qdrant.close)
         index_policies(self.qdrant, "kb", KB, embed, 6)
-        catalog_dir = tempfile.TemporaryDirectory()
-        self.addCleanup(catalog_dir.cleanup)
-        self.app = create_app(Settings(_env_file=None, policy_catalog_path=Path(catalog_dir.name) / "catalog.sqlite3"))
+        self.app = create_app(Settings(_env_file=None))
 
     def _with_deps(self, deps: PipelineDeps) -> TestClient:
         client = TestClient(self.app)
@@ -70,7 +36,7 @@ class ApiIntegrationTests(unittest.TestCase):
         self.app.state.pipeline_deps = deps
         return client
 
-    def test_health_policies_demo_claims_and_openapi(self):
+    def test_health_policies_and_openapi(self):
         with TestClient(self.app) as client:
             health = client.get("/health")
             self.assertEqual(health.status_code, 200)
@@ -84,31 +50,19 @@ class ApiIntegrationTests(unittest.TestCase):
             self.assertEqual(catalog.policies[1].source_type, "public_policy")
             self.assertTrue(catalog.policies[1].unsupported_notes)
 
-            demo_resp = client.get("/api/v1/demo/claims")
-            self.assertEqual(demo_resp.status_code, 200)
-            demos = DemoClaimsResponse.model_validate(demo_resp.json())
-            self.assertEqual(
-                {s.expected_decision for s in demos.samples},
-                {
-                    Decision.APPROVE,
-                    Decision.PARTIALLY_APPROVE,
-                    Decision.REJECT,
-                    Decision.NEEDS_MORE_INFORMATION,
-                },
-            )
-
             openapi = client.get("/openapi.json")
             self.assertEqual(openapi.status_code, 200)
             spec = openapi.json()
             for path in (
                 "/health",
                 "/api/v1/policies",
-                "/api/v1/demo/claims",
-                "/api/v1/documents/extract",
                 "/api/v1/claims/adjudicate",
+                "/api/v1/claims",
+                "/api/v1/claims/{record_id}",
+                "/api/v1/policies/{policy_id}/{version}/search",
             ):
                 self.assertIn(path, spec["paths"])
-            for schema_name in ("ClaimIntake", "PolicyClause", "AdjudicationResponse", "DocumentExtractionResponse"):
+            for schema_name in ("ClaimIntake", "PolicyClause", "AdjudicationResponse"):
                 self.assertIn(schema_name, spec["components"]["schemas"])
 
     def test_cors_allows_configured_origin_and_blocks_unknown(self):
@@ -126,103 +80,45 @@ class ApiIntegrationTests(unittest.TestCase):
             )
             self.assertIsNone(disallowed.headers.get("access-control-allow-origin"))
 
-    def test_document_extract_endpoint_and_upload_limits(self):
-        deps = PipelineDeps(transcribe=lambda data, mime: "Invoice total INR 2000", knowledge_base=KB)
-        client = self._with_deps(deps)
-
-        txt_resp = client.post(
-            "/api/v1/documents/extract",
-            files={"file": ("bill.txt", b"Emergency room bill INR 10000", "text/plain")},
-            data={"document_id": "bill-1"},
-        )
-        self.assertEqual(txt_resp.status_code, 200)
-        parsed_txt = DocumentExtractionResponse.model_validate(txt_resp.json())
-        self.assertEqual(parsed_txt.document_id, "bill-1")
-        self.assertFalse(parsed_txt.has_uncertain_pages)
-        self.assertEqual(parsed_txt.pages[0].text, "Emergency room bill INR 10000")
-
-        pdf_resp = client.post(
-            "/api/v1/documents/extract",
-            files={"file": ("bill.pdf", pdf_bytes("Inpatient discharge summary"), "application/pdf")},
-        )
-        self.assertEqual(pdf_resp.status_code, 200)
-        self.assertFalse(DocumentExtractionResponse.model_validate(pdf_resp.json()).has_uncertain_pages)
-
-        png_resp = client.post(
-            "/api/v1/documents/extract",
-            files={"file": ("scan.png", png_bytes(), "image/png")},
-        )
-        self.assertEqual(png_resp.status_code, 200)
-        parsed_png = DocumentExtractionResponse.model_validate(png_resp.json())
-        self.assertTrue(parsed_png.has_uncertain_pages)
-        self.assertEqual(parsed_png.pages[0].method, "visual")
-
-        # Upload limits and invalid uploads
-        oversized = client.post(
-            "/api/v1/documents/extract",
-            files={"file": ("big.txt", b"a" * (MAX_BYTES + 1), "text/plain")},
-        )
-        self.assertEqual(oversized.status_code, 413)
-
-        empty = client.post(
-            "/api/v1/documents/extract",
-            files={"file": ("empty.txt", b"", "text/plain")},
-        )
-        self.assertEqual(empty.status_code, 400)
-
-        mismatch = client.post(
-            "/api/v1/documents/extract",
-            files={"file": ("note.txt", b"%PDF-1.4 fake", "application/pdf")},
-        )
-        self.assertEqual(mismatch.status_code, 400)
-
-        corrupt_pdf = client.post(
-            "/api/v1/documents/extract",
-            files={"file": ("bad.pdf", b"%PDF-1.4\nnot-a-valid-xref", "application/pdf")},
-        )
-        self.assertEqual(corrupt_pdf.status_code, 400)
+    def test_policy_search_returns_ranked_clauses_of_one_version(self):
+        client = TestClient(self.app)
+        url = "/api/v1/policies/DEMO-CARE/2026.1/search"
+        self.app.state.qdrant_client = None
+        self.assertEqual(client.get(url, params={"q": "copay"}).status_code, 503)
+        self.app.state.settings = Settings(_env_file=None, qdrant_collection="kb")
+        self.app.state.qdrant_client = self.qdrant
+        self.app.state.embeddings = Mock(embed=embed)
+        hits = client.get(url, params={"q": "inpatient deductible copay"})
+        self.assertEqual(hits.status_code, 200, hits.text)
+        self.assertTrue(hits.json())
+        self.assertTrue(all(h["policy_id"] == "DEMO-CARE" and h["binding"] for h in hits.json()))
+        self.assertEqual(client.get("/api/v1/policies/NOPE/1/search", params={"q": "x"}).status_code, 404)
 
     def test_adjudicate_four_outcomes_via_langgraph_and_qdrant(self):
         client = TestClient(self.app)
-        demos = DemoClaimsResponse.model_validate(client.get("/api/v1/demo/claims").json())
-        samples = {s.sample_id: s for s in demos.samples}
-
-        rule_choices = {
-            "demo-approve-emergency": "DC-R2",
-            "demo-partial-inpatient": "DC-R5",
-            "demo-reject-cosmetic": "DC-R3",
-            "demo-missing-prior-payments": "DC-R6",
-        }
-        expected_amounts = {
-            "demo-approve-emergency": Decimal("10000.00"),
-            "demo-partial-inpatient": Decimal("8100.00"),
-            "demo-reject-cosmetic": Decimal("0.00"),
-            "demo-missing-prior-payments": None,
-        }
-
-        for sample_id, rule_id in rule_choices.items():
-            sample = samples[sample_id]
-            with self.subTest(sample_id=sample_id):
-                from backend.app.services.entity_extractor import extract_claim
-
-                intake = extract_claim(sample.claim)
-                rules = evaluate_rules(intake)
+        rule_choices = ["DC-R2", "DC-R5", "DC-R3", "DC-R6"]
+        for (intake, rules, expected), rule_id in zip(cases(), rule_choices, strict=True):
+            with self.subTest(claim=intake.claim_id):
                 deps = PipelineDeps(
                     retrieve=make_retriever(self.qdrant, "kb", embed),
                     invoke_adjudicator=Mock(return_value=selection(rules, rule_id)),
                     knowledge_base=KB,
                 )
                 self._with_deps(deps)
-
-                resp = client.post("/api/v1/claims/adjudicate", json=sample.claim.model_dump(mode="json"))
+                claim = ClaimIntake(claim_id=intake.claim_id, entities=intake.entities)
+                resp = client.post("/api/v1/claims/adjudicate", json=claim.model_dump(mode="json"))
                 self.assertEqual(resp.status_code, 200, resp.text)
                 parsed = AdjudicationResponse.model_validate(resp.json())
-                self.assertEqual(parsed.decision, sample.expected_decision)
-                self.assertEqual(parsed.approved_amount, expected_amounts[sample_id])
+                self.assertEqual(parsed.decision, expected["decision"])
+                amount = expected["approved_amount"]
+                self.assertEqual(parsed.approved_amount, Decimal(amount) if amount is not None else None)
                 self.assertTrue(parsed.policy_citations)
                 self.assertTrue(parsed.evidence)
                 self.assertIsNotNone(parsed.confidence_score)
                 self.assertIn("not a calibrated probability", parsed.confidence_basis.lower())
+                rag = next(m for m in parsed.modules if m.module_id == "policy_rag")
+                self.assertTrue(any(d.startswith("Similar past decision (advisory, not binding)")
+                                    for d in rag.details))
 
     def test_adjudicate_multipart_upload_and_conflict_without_persistence(self):
         with tempfile.TemporaryDirectory() as tmp_uploads:
@@ -281,6 +177,14 @@ class ApiIntegrationTests(unittest.TestCase):
             self.assertEqual([s.code for s in parsed.fraud_signals], ["conflicting_billed_amount"])
             self.assertEqual(os.listdir(tmp_uploads), [])
 
+    def test_a_bad_amount_is_named_without_echoing_it(self):
+        with TestClient(self.app) as client:
+            reply = client.post("/api/v1/claims/adjudicate",
+                                json={"claim_id": "X", "entities": {"billed_amount": "45,000"}})
+            self.assertEqual(reply.status_code, 422)
+            self.assertIn("billed_amount", reply.json()["detail"])
+            self.assertNotIn("45,000", reply.json()["detail"])
+
     def test_malformed_input_and_upload_errors(self):
         client = self._with_deps(PipelineDeps(knowledge_base=KB))
 
@@ -306,6 +210,14 @@ class ApiIntegrationTests(unittest.TestCase):
             files=[("files", ("big.txt", b"x" * (MAX_BYTES + 1), "text/plain"))],
         )
         self.assertEqual(oversized_file.status_code, 413)
+
+        for name, data, mime, status in [("empty.txt", b"", "text/plain", 400),
+                                         ("note.txt", b"%PDF-1.4 fake", "application/pdf", 400),
+                                         ("bad.pdf", b"%PDF-1.4\nnot-a-valid-xref", "application/pdf", 400)]:
+            with self.subTest(upload=name):
+                reply = client.post("/api/v1/claims/adjudicate", data={"claim": json.dumps({"claim_id": "U-1"})},
+                                    files=[("files", (name, data, mime))])
+                self.assertEqual(reply.status_code, status, reply.text)
 
         too_many = client.post(
             "/api/v1/claims/adjudicate",
@@ -389,13 +301,13 @@ class LiveApiTests(unittest.TestCase):
     def test_live_four_outcomes_and_text_upload(self):
         app = create_app()
         with TestClient(app) as client:
-            demos = DemoClaimsResponse.model_validate(client.get("/api/v1/demo/claims").json())
-            for sample in demos.samples[:4]:
-                with self.subTest(sample_id=sample.sample_id):
-                    resp = client.post("/api/v1/claims/adjudicate", json=sample.claim.model_dump(mode="json"))
+            for intake, _, expected in cases():
+                with self.subTest(claim=intake.claim_id):
+                    claim = ClaimIntake(claim_id=intake.claim_id, entities=intake.entities)
+                    resp = client.post("/api/v1/claims/adjudicate", json=claim.model_dump(mode="json"))
                     self.assertEqual(resp.status_code, 200, resp.text)
                     parsed = AdjudicationResponse.model_validate(resp.json())
-                    self.assertEqual(parsed.decision, sample.expected_decision)
+                    self.assertEqual(parsed.decision, expected["decision"])
                     self.assertTrue(parsed.policy_citations)
                     self.assertIsNotNone(parsed.confidence_score)
 

@@ -1,0 +1,9 @@
+FINAL ITEMISED BILL
+Patient name: Farah Khan
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-12
+Room charges                           5000.00
+Medicines                              2000.00
+Currency: INR
+Grand total: 7000.00

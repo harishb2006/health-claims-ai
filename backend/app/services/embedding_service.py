@@ -1,3 +1,7 @@
+"""Gemini embeddings for policy indexing and search queries.
+
+The model name and vector size come from Settings.
+"""
 from google import genai
 from google.genai import types
 

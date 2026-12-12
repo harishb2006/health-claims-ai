@@ -1,0 +1,8 @@
+DISCHARGE SUMMARY
+Patient name: Deepak Verma
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-12
+Diagnosis: Pneumonia
+Procedure: Oxygen therapy
+Patient examined and treated. Recovery uneventful.

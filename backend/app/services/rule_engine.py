@@ -1,4 +1,7 @@
-"""Evaluate the versioned Demo Care benefit directly from the binding knowledge base."""
+"""Decide a claim from the binding machine rules of an executable policy in the knowledge base.
+
+Decimal arithmetic in the policy's order: non-medical items, deductible, copay, caps.
+"""
 import json
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -7,7 +10,10 @@ from pathlib import Path
 from ..schemas import Decision, FraudSignal, MissingInformation, PolicyCitation, RuleEvaluationResult
 from ..schemas.claim import IntakeAssessment
 from ..schemas.rules import PaymentBreakdown, RuleAssessment
-from .claim_validator import KB, normalize
+from .claim_validator import KB, comparison_key, executable_rules, merge_values, normalize
+
+
+FINANCIAL_KINDS = {"non_medical", "member_share", "limits", "decision"}
 
 
 class PolicyDataError(RuntimeError):
@@ -18,7 +24,14 @@ class UnsupportedTerms(ValueError):
     """This version uses a rule or payment order outside the implemented scope."""
 
 
-def _demo_rules(root, policy_id, version):
+def _is_executable(root, policy_id, version):
+    try:
+        return executable_rules(policy_id, version, root) is not None
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        raise PolicyDataError("Could not load verified policy rules") from exc
+
+
+def _load_rules(root, policy_id, version):
     def read(path):
         return json.loads((root / path).read_text(encoding="utf-8"))
 
@@ -54,6 +67,7 @@ def _demo_rules(root, policy_id, version):
             "member_share": {"currency", "deductible", "copay_fraction", "copay_rounding", "minor_unit"},
             "limits": {"per_claim", "annual_per_member", "period", "prior_payments_required"},
             "decision": {"precedence", "payment_order", "unresolved_payable", "denied_payable"},
+            "non_medical": {"excluded_keywords"},
         }
         if set(by_kind) != set(expected_parameters):
             raise UnsupportedTerms("Unsupported mandatory rule set.")
@@ -87,6 +101,9 @@ def _demo_rules(root, policy_id, version):
                 or params["member_share"]["copay_rounding"] != ROUND_HALF_UP
                 or params["member_share"]["minor_unit"] != "0.01"):
             raise UnsupportedTerms("Unsupported policy mechanics.")
+        ratio = Decimal(rules["review"]["bill_over_preauth_ratio"])
+        if not ratio.is_finite() or ratio < 1:
+            raise PolicyDataError("Invalid pre-authorisation review ratio")
         for key in ("effective_from", "effective_through"):
             if params["eligibility"][key] != policy[key]:
                 raise PolicyDataError("Policy dates and rule dates disagree")
@@ -99,18 +116,20 @@ def _demo_rules(root, policy_id, version):
 
 def _review_signals(evidence):
     signals = []
-    for field in ("billed_amount", "service_start", "service_end"):
-        values = set()
+    for field in ("billed_amount", "service_start", "service_end", "diagnosis", "procedure",
+                  "patient_name", "member_id"):
+        values = {}
         ids = []
         for index, item in enumerate(evidence):
             if item.field != field or item.uncertain:
                 continue
             try:
-                values.add(normalize(field, item.value))
+                value = normalize(field, item.value)
             except ValueError:
                 continue
+            values[comparison_key(field, value)] = value
             ids.append(f"evidence[{index}]")
-        if len(values) > 1:
+        if len(merge_values(field, values)) > 1:
             signals.append(FraudSignal(code=f"conflicting_{field}", evidence_ids=ids,
                                        description=f"Sources report different {field.replace('_', ' ')} values."))
     return signals
@@ -135,18 +154,14 @@ def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> Ru
             issues[field] = MissingInformation(field=field, reason=question)
             result.missing_information.append(issues[field])
 
-    if "final_bill" in issues or "service_confirmation" in issues:
-        result.reasoning = "The submitted estimate does not establish the final expense or completed service."
-        return result
-
     version = intake.applicable_policy_version or facts.policy_version
-    if (facts.policy_id != "DEMO-CARE" or not version or not facts.service_start
-            or (facts.policy_version and facts.policy_version != version)):
+    if (not version or not facts.service_start or (facts.policy_version and facts.policy_version != version)
+            or not _is_executable(knowledge_base, facts.policy_id, version)):
         if not result.missing_information:
             ask("policy_version", "Please supply an applicable policy version with supported rules.")
         return result
     try:
-        rules, citations = _demo_rules(knowledge_base, facts.policy_id, version)
+        rules, citations = _load_rules(knowledge_base, facts.policy_id, version)
     except UnsupportedTerms as exc:
         ask("policy_version", f"{exc} Please supply supported policy terms.")
         return result
@@ -224,8 +239,16 @@ def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> Ru
         record("decision", "unknown", result.reasoning)
         return result
 
-    deductible = min(bill, Decimal(share["deductible"][service]))
-    balance = bill - deductible
+    keywords = terms["non_medical"]["excluded_keywords"]
+    non_medical = [item for item in intake.line_items
+                   if any(word in item.description.casefold() for word in keywords)]
+    excluded = sum((item.amount for item in non_medical), Decimal(0))
+    if excluded > bill or not _whole_paise(excluded):
+        # Items that exceed the bill cannot be trusted; the fraud check reports the mismatch.
+        non_medical, excluded = [], Decimal(0)
+    eligible_bill = bill - excluded
+    deductible = min(eligible_bill, Decimal(share["deductible"][service]))
+    balance = eligible_bill - deductible
     copay = (balance * Decimal(share["copay_fraction"][service])).quantize(
         Decimal(share["minor_unit"]), rounding=ROUND_HALF_UP)
     after_share = balance - copay
@@ -234,12 +257,40 @@ def evaluate_rules(intake: IntakeAssessment, *, knowledge_base: Path = KB) -> Ru
     payable = min(capped, remaining)
     result.approved_amount = payable
     result.financial_breakdown = PaymentBreakdown(deductible_amount=deductible, copay_amount=copay,
-        excluded_amount=Decimal(0), per_claim_cap_reduction=after_share - capped,
+        excluded_amount=excluded, per_claim_cap_reduction=after_share - capped,
         annual_cap_reduction=capped - payable, remaining_before_claim=remaining)
     result.decision = Decision.APPROVE if payable == bill else Decision.REJECT if payable == 0 else Decision.PARTIALLY_APPROVE
     result.reasoning = f"Policy member share and limits leave {payable:.2f} {facts.currency} payable on {bill:.2f} billed."
     result.review_required = bool(signals)
+    if non_medical:
+        listed = ", ".join(f"{item.description} {item.amount:.2f}" for item in non_medical)
+        record("non_medical", "pass", f"Removed non-medical items of {excluded:.2f}: {listed}.")
     record("member_share", "pass", f"Applied deductible {deductible:.2f} then copay {copay:.2f}.")
     record("limits", "pass", f"Per-claim limit leaves {capped:.2f}; annual balance is {remaining:.2f}.")
     record("decision", "pass", result.reasoning)
     return result
+
+
+def rule_ids_of_kind(knowledge_base: Path, intake: IntakeAssessment, kinds: set[str]) -> set[str]:
+    """IDs of the applicable policy's rules of the given kinds (used to group results for display)."""
+    facts = intake.entities
+    version = intake.applicable_policy_version or facts.policy_version
+    if not version or not _is_executable(knowledge_base, facts.policy_id, version):
+        return set()
+    try:
+        rules, _ = _load_rules(knowledge_base, facts.policy_id, version)
+    except UnsupportedTerms:
+        return set()
+    return {rule["rule_id"] for kind, rule in rules.items() if kind in kinds}
+
+
+def preauth_review_ratio(knowledge_base: Path, intake: IntakeAssessment) -> Decimal | None:
+    """How far a final bill may exceed the pre-authorisation before a person should review it."""
+    version = intake.applicable_policy_version or intake.entities.policy_version
+    if not version or not _is_executable(knowledge_base, intake.entities.policy_id, version):
+        return None
+    rules = executable_rules(intake.entities.policy_id, version, knowledge_base)
+    try:
+        return Decimal(rules["review"]["bill_over_preauth_ratio"])
+    except (KeyError, TypeError, InvalidOperation) as exc:
+        raise PolicyDataError("Could not load the pre-authorisation review ratio") from exc

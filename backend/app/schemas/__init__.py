@@ -1,3 +1,7 @@
+"""Core request/response contract: claim intake, the four decisions and the decision response.
+
+Money is Decimal; unknown values stay None instead of being guessed.
+"""
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -16,9 +20,16 @@ class Schema(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+class DocumentType(StrEnum):
+    PREAUTH = "preauth"
+    FINAL_BILL = "final_bill"
+    DISCHARGE_SUMMARY = "discharge_summary"
+    OTHER = "other"
+
+
 class SupportingDocument(Schema):
     document_id: Text
-    document_type: Text | None = None
+    document_type: Text | None = None  # a DocumentType value in the document workflow
     file_name: Text | None = None
     issued_on: date | None = None
 
@@ -41,6 +52,8 @@ class ExtractedClaimEntities(Schema):
     service_end: date | None = None
     billed_amount: Money | None = None
     currency: Currency | None = None
+    patient_name: Text | None = None
+    preauth_amount: Money | None = None
 
     @model_validator(mode="after")
     def check_service_dates(self) -> Self:
@@ -55,6 +68,8 @@ class ClaimIntake(Schema):
     narrative: Text | None = None
     entities: ExtractedClaimEntities | None = None
     documents: list[SupportingDocument] | None = None
+    # True for the document workflow: final bill, discharge summary and pre-auth are mandatory.
+    require_documents: bool = False
 
 
 class PolicyCitation(Schema):
@@ -99,6 +114,13 @@ class FinancialBreakdown(Schema):
     deductible_amount: Money | None = None
     copay_amount: Money | None = None
     excluded_amount: Money | None = None
+    per_claim_cap_reduction: Money | None = None
+    annual_cap_reduction: Money | None = None
+
+
+class BillLineItem(Schema):
+    description: Text
+    amount: Money
 
 
 class FraudSignal(Schema):
@@ -119,6 +141,17 @@ class Decision(StrEnum):
     NEEDS_MORE_INFORMATION = "Needs More Information"
 
 
+class ModuleResult(Schema):
+    """What one pipeline module found. One row on the claim screen."""
+
+    module_id: Text
+    name: Text
+    status: Literal["passed", "flagged", "failed", "not_run"]
+    summary: Text
+    details: list[Text] = Field(default_factory=list)
+    citations: list[PolicyCitation] = Field(default_factory=list)
+
+
 class AdjudicationResponse(Schema):
     claim_id: Text
     decision: Decision
@@ -135,6 +168,7 @@ class AdjudicationResponse(Schema):
     rule_results: list[RuleEvaluationResult] | None = None
     fraud_signals: list[FraudSignal] | None = None
     missing_information: list[MissingInformation] | None = None
+    modules: list[ModuleResult] | None = None
 
     @model_validator(mode="after")
     def check_payable_amount(self) -> Self:

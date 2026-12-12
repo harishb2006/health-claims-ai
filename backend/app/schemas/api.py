@@ -1,25 +1,13 @@
-"""Typed API schemas for policies, document extraction, and demo claims."""
+"""Response shapes for the policy catalog route (GET /api/v1/policies).
+
+Each policy lists its clauses, provenance and whether its rules are verified for adjudication.
+"""
 from datetime import date
 from typing import Literal
 
 from pydantic import Field
 
-from . import ClaimIntake, Decision, Schema, Text
-
-
-class ExtractedPage(Schema):
-    page: int = Field(ge=1)
-    text: str
-    method: Text
-    uncertain: bool
-
-
-class DocumentExtractionResponse(Schema):
-    document_id: Text
-    file_name: Text
-    mime_type: Text
-    pages: list[ExtractedPage]
-    has_uncertain_pages: bool
+from . import Schema, Text
 
 
 class PolicyClauseSummary(Schema):
@@ -40,30 +28,11 @@ class PolicySummary(Schema):
     effective_through: date | None = None
     usage: Text | None = None
     clauses: list[PolicyClauseSummary]
-    status: Literal["Verified rules", "Limited public excerpt", "Searchable only"]
+    status: Literal["Verified rules", "Limited public excerpt"]
     unsupported_notes: list[Text] = Field(default_factory=list)
-
-
-class IndexProgress(Schema):
-    indexed: int = Field(ge=0)
-    total: int = Field(ge=0)
 
 
 class PolicyCatalogResponse(Schema):
     synthetic_only_notice: Text
     policies: list[PolicySummary]
     historical_examples_count: int = Field(ge=0)
-
-
-class DemoClaimSample(Schema):
-    supporting_bill: str | None = None
-    sample_id: Text
-    title: Text
-    description: Text
-    expected_decision: Decision
-    claim: ClaimIntake
-
-
-class DemoClaimsResponse(Schema):
-    synthetic_only_notice: Text
-    samples: list[DemoClaimSample]

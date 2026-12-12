@@ -1,6 +1,7 @@
 {
   "policy_id": "US-MEDICARE-1395Y",
   "policy_version": "USCODE-2023",
+  "executable": false,
   "rules": [
     {
       "rule_id": "MC-R1",

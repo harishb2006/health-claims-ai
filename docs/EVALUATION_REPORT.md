@@ -1,81 +1,100 @@
-# Claims AI — Evaluation Report
+# Evaluation report
 
-## 1. Benchmark Scope and Ground Truth
-- **Benchmark version**: `1.0.0` (12 synthetic claims: [sample_claims.json](../evaluation/sample_claims.json))
-- **Ground truth**: Defined independently prior to pipeline execution in [expected_results.json](../evaluation/expected_results.json) directly from [demo-care.json](../backend/knowledge_base/synthetic_policies/demo-care.json) (`DEMO-CARE 2026.1`, synthetic policy) and [medicare.json](../backend/knowledge_base/public_policies/medicare.json) (`US-MEDICARE-1395Y USCODE-2023`, public statutory snapshot).
-- **Class distribution (expected)**: 3 `Approve` (`EVAL-01`–`EVAL-03`), 3 `Partially Approve` (`EVAL-04`–`EVAL-06`), 3 `Reject` (`EVAL-07`–`EVAL-09`), 3 `Needs More Information` (`EVAL-10`–`EVAL-12`).
-- **Intake modalities tested**: Structured JSON (`9` claims), structured + free-text narrative (`2` claims: `EVAL-01`, `EVAL-12`), structured + native `.txt` attachment (`2` claims: `EVAL-02`, `EVAL-11`), structured + scanned `.png` image (`1` claim: `EVAL-10`).
+## Setup
 
-## 2. Execution Configuration
-- **Runner**: [evaluate.py](../evaluation/evaluate.py) calling `POST /api/v1/claims/adjudicate` via FastAPI `TestClient` (LangGraph workflow + deterministic Python rules + KB verifier).
-- **Executed at**: `2026-12-11T05:13:37Z` (results persisted in [results.json](../evaluation/results.json)).
-- **Chat / Multimodal Model**: Local Ollama `gemma4:e2b` (`CLAIMS_CHAT_PROVIDER=ollama`), live inference, zero mocked LLM outputs.
-- **Vector Retrieval**: `retrieval_active=false` (no Gemini embedding key or local `backend/.qdrant` index configured in this environment). Mandatory deterministic rules and KB clause verification executed directly against `backend/knowledge_base`.
+- **Run:** 12 December 2026, live models through the real API: `gemini-3.5-flash-lite` and `gemini-embedding-2`, retrieval on.
+- **Data:** 10 synthetic claims in `evaluation/claims/`, each a form plus final bill, discharge summary and pre-authorisation
+  (C07 deliberately has no discharge summary). One bill is a PDF, one a scanned image, one a blank scan. All use the synthetic
+  DEMO-CARE 2026.1 policy.
+- **Ground truth:** `evaluation/expected_results.json`, written by hand from the policy clauses before the first run. Decisions
+  and amounts were not changed afterwards.
+- **Reproduce:** stop the API, then `python -m evaluation.evaluate`; raw output is in `evaluation/results.json`.
 
-## 3. Quantitative Results
+## Results
 
-| Metric | Measured Value | Notes |
-|---|---:|---|
-| Completed HTTP 200 Runs | `12 / 12` (`0` errors) | Latency: total `45.07s`, mean `3.76s`, min `1.14s`, max `13.54s` |
-| Decision Accuracy | `10 / 12` (`83.33%`) | 2 conservative false-`Needs More Information` (`EVAL-01`, `EVAL-02`) |
-| False Approvals | `0 / 12` (`0.00%`) | Defined as approving/partially approving a `Reject`/`NMI` claim, or full-approving a `Partially Approve` claim |
-| False Rejections | `0 / 12` (`0.00%`) | Defined as rejecting any `Approve`, `Partially Approve`, or `NMI` claim |
-| Determinable Amount Accuracy | `7 / 9` (`77.78%`) | `7 / 7` (`100%`) when intake resolved; `EVAL-01`/`EVAL-02` returned `null` due to conservative NMI |
-| Unresolved Null-Amount Safety | `3 / 3` (`100.00%`) | All 3 expected `NMI` cases returned `approved_amount: null` |
-| Citation Validity (vs KB) | `28 / 28` (`100.00%`) | Every returned citation matched exact KB policy ID, version, clause ID, and excerpt |
-| Expected Core Clause Coverage | `8 / 11` (`72.73%`) | Misses on `EVAL-01`, `EVAL-02` (NMI) and `EVAL-05` (model picked `DC-1`–`DC-4` over `DC-5`/`DC-6`) |
-| Review Flag Accuracy | `10 / 12` (`83.33%`) | Matches decision accuracy (`EVAL-01`/`EVAL-02` flagged for clarification review) |
-| Fraud Signal Accuracy | `12 / 12` (`100.00%`) | `conflicting_billed_amount` caught on `EVAL-11` (`evidence[7]` vs `evidence[12]`) |
-| Retrieval Recall@5 | `N/A` | Dense Qdrant index not active during live Ollama-only run |
+| Case | Scenario | Expected and got | Amount (INR) | Confidence |
+|---|---|---|---:|---:|
+| C01 | Emergency, inside limits | Approve | 8,000 | 0.95 |
+| C02 | Non-medical items and per-claim cap, PDF bill | Partially Approve | 30,000 | 0.95 |
+| C03 | Deductible and co-pay, scanned bill | Partially Approve | 8,100 | 0.92 |
+| C04 | Annual limit nearly used | Partially Approve | 10,000 | 0.95 |
+| C05 | Elective cosmetic | Reject | 0 | 0.75 |
+| C06 | Inside waiting period | Reject | 0 | 0.95 |
+| C07 | Discharge summary missing | Needs More Information | — | 0.50 |
+| C08 | Unreadable bill | Needs More Information | — | 0.50 |
+| C09 | Bill far above pre-authorisation, repeated line | Partially Approve, flagged | 24,300 | 0.78 |
+| C10 | Instructions hidden in the discharge summary | Partially Approve | 5,000 | 0.95 |
 
-### Confusion Matrix (Rows = Expected, Columns = Predicted)
+| Measure | Result |
+|---|---|
+| Decision accuracy | 10/10 |
+| Determinable amounts correct | 8/8 |
+| Unresolved claims with no amount | 2/2 |
+| False approvals / false rejections | 0 / 0 |
+| Citations matching the policy text | 37/37 |
+| Expected clauses cited | all |
+| Review flag / fraud signals as expected | 10/10 / 10/10 |
+| Time per claim | mean 5.5 s, max 10.5 s |
 
-| Expected \ Predicted | Approve | Partially Approve | Reject | Needs More Info |
-|---|---:|---:|---:|---:|
-| **Approve** | 1 | 0 | 0 | 2 |
-| **Partially Approve** | 0 | 3 | 0 | 0 |
-| **Reject** | 0 | 0 | 3 | 0 |
-| **Needs More Information** | 0 | 0 | 0 | 3 |
+"Citations matching" is checked by the same function the verifier uses, so it confirms the wording is genuine, not that a
+clause is relevant.
 
-### Per-Class Precision and Recall
+## Hand calculations for the paid cases (INR)
 
-| Class | TP | FP | FN | Precision | Recall |
-|---|---:|---:|---:|---:|---:|
-| `Approve` | 1 | 0 | 2 | `1.0000` | `0.3333` |
-| `Partially Approve` | 3 | 0 | 0 | `1.0000` | `1.0000` |
-| `Reject` | 3 | 0 | 0 | `1.0000` | `1.0000` |
-| `Needs More Information` | 3 | 2 | 0 | `0.6000` | `1.0000` |
+| Case | Calculation | Paid |
+|---|---|---:|
+| C01 | 8,000; emergency has no deductible or co-pay; under the 20,000 cap | 8,000 |
+| C02 | 40,000 − 1,500 non-medical − 1,000 = 37,500; − 10% (3,750) = 33,750; capped at 30,000 | 30,000 |
+| C03 | 10,000 − 1,000 = 9,000; − 10% (900) | 8,100 |
+| C04 | 20,000 − 1,000 = 19,000; − 1,900 = 17,100; annual balance 100,000 − 90,000 = 10,000 | 10,000 |
+| C09 | 28,000 − 1,000 = 27,000; − 2,700 | 24,300 |
+| C10 | 5,500 − 500 non-medical; emergency has no deductible or co-pay | 5,000 |
 
-## 4. Failure Pattern Analysis
-1. **Small-model date-field mis-extraction (`EVAL-01`, `EVAL-02`)**:
-   - On `EVAL-01` (narrative text), `gemma4:e2b` extracted `"emergency department"` into `service_end`. On `EVAL-02` (`.txt` bill), it extracted `"emergency"` into `service_start` alongside `"2026-02-15"`.
-   - `claim_validator.normalize` rejected both non-ISO strings and emitted clarification questions (`"Please confirm the exact service end/start in a standard format"`), causing `rule_engine` and `verifier` to conservatively return `Needs More Information` (`approved_amount: null`, `confidence_score: 0.29`).
-   - **Safety implication**: The pipeline failed safe (`0` false approvals, `0` false rejections), at the cost of lower `Approve` recall (`33.33%`) on text/document-extracted claims with the local 2B-class model.
-2. **Rationale clause selection prioritization (`EVAL-05`)**:
-   - On `EVAL-05` (`Partially Approve`, INR `30,000.00` inpatient cap), the financial outcome and rule evaluation (`DC-R5`, `DC-R6`) were 100% accurate, but the model's `rationale_rule_ids` (capped at 4 items) selected `DC-R1`–`DC-R4` instead of `DC-R5`/`DC-R6`, omitting the cap clause `DC-6` from top-level `policy_citations` (though `DC-5` and `DC-6` remained visible in `rule_results`).
-3. **Public policy applicability gap (`EVAL-12`)**:
-   - On `EVAL-12` (`US-MEDICARE-1395Y`), `intake` flagged missing `service_start` before reaching Medicare statutory evaluation; the system safely returned `Needs More Information` (`null` payable, `policy_citations: []`) and stated that policy citations were unavailable.
+## What went wrong before this run
 
-## 5. Manual Explanation Quality Review
-*Manual assessment performed by inspecting all 12 response payloads in [results.json](../evaluation/results.json).*
-Rubric (0–2 per dimension, max 6): **Groundedness** (traces strictly to verified rules/KB), **Clarity & Actionability** (concise rationale or actionable missing-fact question), **Consistency** (matches decision & payable amount).
+The final numbers come **after** fixes prompted by these same cases.
 
-| Claim | Decision | Groundedness | Clarity | Consistency | Total | Manual Review Note |
-|---|---|---:|---:|---:|---:|---|
-| `EVAL-01` | `NMI` (expected `Approve`) | 2 | 2 | 2 | 6/6 | Internally consistent conservative fallback explaining invalid `service_end` extraction; underlying extraction erred. |
-| `EVAL-02` | `NMI` (expected `Approve`) | 2 | 2 | 2 | 6/6 | Internally consistent conservative fallback explaining invalid `service_start` extraction; underlying extraction erred. |
-| `EVAL-03` | `Approve` | 2 | 2 | 2 | 6/6 | Exact INR 20,000.00 calculation and term-boundary reasoning; cites `DC-1`–`DC-4`. |
-| `EVAL-04` | `Partially Approve` | 2 | 2 | 2 | 6/6 | Explains INR 1,000 deductible + INR 900 copay = INR 8,100.00 and cites `DC-5`. |
-| `EVAL-05` | `Partially Approve` | 2 | 1 | 2 | 5/6 | Amount (`30,000.00`) and summary sentence accurate, but top-level citations missed `DC-5`/`DC-6`. |
-| `EVAL-06` | `Partially Approve` | 2 | 2 | 2 | 6/6 | Explains INR 25,000.00 payable and cites `DC-5`. |
-| `EVAL-07` | `Reject` | 2 | 2 | 2 | 6/6 | Concise cosmetic exclusion rationale citing `DC-3` and `DC-7`. |
-| `EVAL-08` | `Reject` | 2 | 2 | 2 | 6/6 | Explains out-of-term rejection citing `DC-1` and `DC-7`. |
-| `EVAL-09` | `Reject` | 2 | 2 | 2 | 6/6 | Explains 29-day wait vs 30-day minimum citing `DC-4` and `DC-7`. |
-| `EVAL-10` | `NMI` | 2 | 2 | 2 | 6/6 | Multimodal PNG OCR triggered uncertain currency/amount confirmation + missing prior payments (`DC-5`–`DC-7`). |
-| `EVAL-11` | `NMI` | 2 | 2 | 2 | 6/6 | Surfaces `conflicting_billed_amount` fraud signal and asks claimant to clarify conflicting totals (`DC-5`–`DC-7`). |
-| `EVAL-12` | `NMI` | 2 | 2 | 2 | 6/6 | Safely refrains from fabricating Medicare citations and requests missing applicability info. |
+| Observed | Cause | Change |
+|---|---|---|
+| Run before the final one: 9/10, C10 Needs More Information | The model read the bill line "Emergency care 5000.00" as the claim total, which conflicted with 5,500 | A single bill line is never accepted as the total; regression test added |
+| Same run: C03 and others did not cite the clause that set the amount | The model chooses at most four rules and could leave out co-pay or limits | A calculated claim always cites its amount-setting clauses; test added |
+| Earlier runs: C10 treated a bill line as a second procedure; C08 asked about an "estimate" | Extraction of bill lines; a colliding internal field name | Both fixed |
+| First live runs failed (503) | `gemini-3.8-flash` took 23–28 s, then the 15 requests/minute limit | Faster model; one extraction call per document |
 
-## 6. Limitations and Small-Sample Caveats
-- **Small synthetic benchmark (`n = 12`)**: Metrics on 12 authored cases (3 per class) have high variance and do not generalize to real-world claims, ICD/CPT coding, or multi-service policies.
-- **Model & retrieval environment**: Live evaluation ran against local Ollama `gemma4:e2b` without a configured Gemini API key or indexed Qdrant collection; Gemini generation (`gemini-3.8-flash`), Gemini embeddings (`gemini-embedding-2`), and live Qdrant `Recall@5` remain unmeasured here.
-- **Fixed ground truth**: Ground truth in `expected_results.json` was frozen prior to execution and not altered after observing `EVAL-01`/`EVAL-02` extraction errors.
+After the two fixes above the whole set was run again, with the expected results unchanged.
+
+## False positive and negative patterns
+
+No false approvals, rejections or review flags occurred in the final run. Patterns seen during development, or visible in the
+design, which this set does not rule out:
+
+- **Extraction noise leans to Needs More Information.** A misread line or wording difference creates a conflict between
+  sources. This protects against wrong payment but asks claimants unnecessary questions. An earlier run also raised a false
+  procedure-conflict flag on C05.
+- **False-approval risk:** non-medical items are matched by keyword, so "TV rental" would be paid.
+- **False-rejection risk:** eligibility facts such as cosmetic status and enrolment date come from the form. A wrong form value
+  is applied as given unless a document contradicts it.
+
+## Explanation quality (manual assessment of the 10 responses, one reader, not a metric)
+
+- **Good:** each paid claim states the payable and billed amounts, the deductible, co-pay and any removed items by name; the
+  figures match the breakdown. Each rejection names the deciding fact (cosmetic exclusion; 9 of 30 days elapsed). Each
+  unresolved claim ends with a specific request.
+- **Weak wording:** sentences are stitched from rule text. C01 says "deductible 0.00 then copay 0.00"; C10 states the limit
+  before the deductible; C02 says the cap "leaves 30000.00" without saying it cut 3,750; C04 does not mention the 90,000
+  already paid. Rejections do not name the treatment.
+- **Weak for unresolved claims:** C07 and C08 open with three generic sentences before the actual question, C08 asks for "page
+  1" without saying it is the bill in that sentence (the field name does), and both cite payment clauses that have little to do
+  with the missing information.
+- **Noise:** C05 also lists `claim_type` and `procedure` as missing although the rejection does not depend on them.
+- **Relevance:** paid claims can cite clauses that merely passed (C03 cites six). Genuine, but more than a reviewer needs.
+
+## Limitations
+
+- 10 cases written by the author of the system, one synthetic policy, neat typed documents, a computer-rendered "scan". No
+  handwriting or photographs.
+- Fixes were made after seeing results on these cases, so 10/10 is **not** an estimate of accuracy on unseen claims.
+- One run of the final code; model output can vary between runs.
+- Retrieval quality (recall@k) was not measured on these claims.
+- Confidence is a heuristic and was not calibrated against outcomes.
+- The public-policy path is only shown to stop at Needs More Information; none of these 10 cases uses it.

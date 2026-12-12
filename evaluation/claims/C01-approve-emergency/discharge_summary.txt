@@ -1,0 +1,8 @@
+DISCHARGE SUMMARY
+Patient name: Asha Rao
+Hospital: Green Valley Hospital
+Admission date: 2026-03-10
+Discharge date: 2026-03-10
+Diagnosis: Forearm laceration
+Procedure: Wound suturing
+Patient examined and treated. Recovery uneventful.
