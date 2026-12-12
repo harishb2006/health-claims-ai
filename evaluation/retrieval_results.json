@@ -1,0 +1,318 @@
+{
+  "dense": {
+    "recall@3": 1.0,
+    "mrr": 0.969
+  },
+  "bm25": {
+    "recall@3": 0.688,
+    "mrr": 0.639
+  },
+  "hybrid": {
+    "recall@3": 0.812,
+    "mrr": 0.79
+  },
+  "cases": [
+    {
+      "query": "Root canal treatment for severe tooth pain",
+      "expected_clause": "DC-9",
+      "dense": [
+        "DC-9",
+        "DC-2",
+        "DC-17"
+      ],
+      "bm25": [
+        "DC-9",
+        "DC-20",
+        "DC-11"
+      ],
+      "hybrid": [
+        "DC-9",
+        "DC-20",
+        "DC-2"
+      ]
+    },
+    {
+      "query": "Wisdom tooth removed under local anaesthesia",
+      "expected_clause": "DC-9",
+      "dense": [
+        "DC-9",
+        "DC-3",
+        "DC-11"
+      ],
+      "bm25": [
+        "DC-9"
+      ],
+      "hybrid": [
+        "DC-9",
+        "DC-3",
+        "DC-11"
+      ]
+    },
+    {
+      "query": "Embryo transfer after egg retrieval for a couple unable to conceive",
+      "expected_clause": "DC-10",
+      "dense": [
+        "DC-10",
+        "DC-3",
+        "DC-14"
+      ],
+      "bm25": [
+        "DC-19",
+        "DC-1",
+        "DC-5"
+      ],
+      "hybrid": [
+        "DC-14",
+        "DC-20",
+        "DC-19"
+      ]
+    },
+    {
+      "query": "Sleeve gastrectomy for morbid obesity",
+      "expected_clause": "DC-11",
+      "dense": [
+        "DC-11",
+        "DC-3",
+        "DC-17"
+      ],
+      "bm25": [
+        "DC-11",
+        "DC-18",
+        "DC-20"
+      ],
+      "hybrid": [
+        "DC-11",
+        "DC-20",
+        "DC-12"
+      ]
+    },
+    {
+      "query": "Laser eye surgery to stop wearing glasses",
+      "expected_clause": "DC-12",
+      "dense": [
+        "DC-12",
+        "DC-17",
+        "DC-11"
+      ],
+      "bm25": [
+        "DC-12",
+        "DC-11",
+        "DC-17"
+      ],
+      "hybrid": [
+        "DC-12",
+        "DC-11",
+        "DC-17"
+      ]
+    },
+    {
+      "query": "Digital device fitted behind the ear for hearing loss",
+      "expected_clause": "DC-13",
+      "dense": [
+        "DC-13",
+        "DC-18",
+        "DC-12"
+      ],
+      "bm25": [
+        "DC-13",
+        "DC-18",
+        "DC-11"
+      ],
+      "hybrid": [
+        "DC-13",
+        "DC-18",
+        "DC-12"
+      ]
+    },
+    {
+      "query": "New drug given under a research study protocol",
+      "expected_clause": "DC-14",
+      "dense": [
+        "DC-14",
+        "DC-2",
+        "DC-3"
+      ],
+      "bm25": [
+        "DC-14",
+        "DC-19",
+        "DC-2"
+      ],
+      "hybrid": [
+        "DC-14",
+        "DC-2",
+        "DC-19"
+      ]
+    },
+    {
+      "query": "Overdose of sleeping pills taken on purpose",
+      "expected_clause": "DC-15",
+      "dense": [
+        "DC-15",
+        "DC-16",
+        "DC-3"
+      ],
+      "bm25": [
+        "DC-1",
+        "DC-5",
+        "DC-9"
+      ],
+      "hybrid": [
+        "DC-15",
+        "DC-16",
+        "DC-20"
+      ]
+    },
+    {
+      "query": "Admission for alcohol withdrawal and rehabilitation",
+      "expected_clause": "DC-16",
+      "dense": [
+        "DC-16",
+        "DC-20",
+        "DC-3"
+      ],
+      "bm25": [
+        "DC-20",
+        "DC-16",
+        "DC-19"
+      ],
+      "hybrid": [
+        "DC-16",
+        "DC-20",
+        "DC-19"
+      ]
+    },
+    {
+      "query": "Follicular unit hair restoration for thinning scalp",
+      "expected_clause": "DC-17",
+      "dense": [
+        "DC-17",
+        "DC-3",
+        "DC-14"
+      ],
+      "bm25": [
+        "DC-17",
+        "DC-18",
+        "DC-20"
+      ],
+      "hybrid": [
+        "DC-17",
+        "DC-20",
+        "DC-11"
+      ]
+    },
+    {
+      "query": "Walking frame and home oxygen machine after discharge",
+      "expected_clause": "DC-18",
+      "dense": [
+        "DC-18",
+        "DC-20",
+        "DC-3"
+      ],
+      "bm25": [
+        "DC-18",
+        "DC-1",
+        "DC-8"
+      ],
+      "hybrid": [
+        "DC-18",
+        "DC-8",
+        "DC-13"
+      ]
+    },
+    {
+      "query": "Multivitamin syrup and protein powder on the pharmacy bill",
+      "expected_clause": "DC-19",
+      "dense": [
+        "DC-19",
+        "DC-8",
+        "DC-7"
+      ],
+      "bm25": [
+        "DC-1",
+        "DC-7",
+        "DC-8"
+      ],
+      "hybrid": [
+        "DC-7",
+        "DC-8",
+        "DC-19"
+      ]
+    },
+    {
+      "query": "Stayed in hospital to recover and rest, no treatment given",
+      "expected_clause": "DC-20",
+      "dense": [
+        "DC-20",
+        "DC-3",
+        "DC-2"
+      ],
+      "bm25": [
+        "DC-14",
+        "DC-5",
+        "DC-20"
+      ],
+      "hybrid": [
+        "DC-20",
+        "DC-4",
+        "DC-18"
+      ]
+    },
+    {
+      "query": "Nose reshaping surgery for appearance",
+      "expected_clause": "DC-3",
+      "dense": [
+        "DC-3",
+        "DC-17",
+        "DC-11"
+      ],
+      "bm25": [
+        "DC-11",
+        "DC-12",
+        "DC-18"
+      ],
+      "hybrid": [
+        "DC-11",
+        "DC-12",
+        "DC-20"
+      ]
+    },
+    {
+      "query": "Registration fee and meals for the attendant",
+      "expected_clause": "DC-8",
+      "dense": [
+        "DC-8",
+        "DC-1",
+        "DC-2"
+      ],
+      "bm25": [
+        "DC-8",
+        "DC-18",
+        "DC-11"
+      ],
+      "hybrid": [
+        "DC-8",
+        "DC-1",
+        "DC-20"
+      ]
+    },
+    {
+      "query": "Enrolled three weeks before the planned operation",
+      "expected_clause": "DC-4",
+      "dense": [
+        "DC-3",
+        "DC-4",
+        "DC-14"
+      ],
+      "bm25": [
+        "DC-8",
+        "DC-1",
+        "DC-6"
+      ],
+      "hybrid": [
+        "DC-1",
+        "DC-2",
+        "DC-9"
+      ]
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-"""Policy retrieval (RAG): hybrid (dense + BM25) search of the selected policy version.
+"""Step 5, policy retrieval (RAG): hybrid (dense + BM25) search of the selected policy version.
 
 Lists the binding clauses found, plus similar past decisions (advisory only). Then the model
 reads any retrieved specific-exclusion clause against the claim; a clause it says may apply
@@ -36,6 +36,23 @@ def _claim_text(claim, intake, pages) -> str:
     return "\n".join(line for line in lines if line.strip())
 
 
+def _search(claim, intake, text, deps) -> list:
+    """Search this policy version with the claim's own words, including the discharge summary."""
+    narrative = "\n".join(part for part in (claim.narrative, text) if part)
+    query = ClaimIntake(claim_id=claim.claim_id, submitted_on=claim.submitted_on,
+                        narrative=narrative or None, entities=intake.entities, documents=claim.documents)
+    return list(deps.retrieve(query, intake.entities.policy_id, intake.applicable_policy_version))
+
+
+def _screen(intake, text, clauses, deps) -> list:
+    """Ask the model about each retrieved specific-exclusion clause. Returns its verdicts."""
+    listed = listed_exclusion_clause_ids(deps.knowledge_base, intake)
+    exclusions = [hit for hit in clauses if hit.record_id in listed]
+    if not exclusions or deps.screen_exclusions is None:
+        return []
+    return screen_exclusions(text, exclusions, deps.screen_exclusions)
+
+
 def run(state, deps):
     claim, intake = state["claim"], state["intake"]
     policy_id, version = intake.entities.policy_id, intake.applicable_policy_version
@@ -45,23 +62,15 @@ def run(state, deps):
         return {"hits": []}, result(KEY, LABEL, "not_run",
                                     "Search index not configured; binding rules are still applied in full.")
     text = _claim_text(claim, intake, state.get("pages", {}))
-    # The discharge summary goes into the search too, so clinical wording can find the right clause.
-    narrative = "\n".join(part for part in (claim.narrative, text) if part)
-    query_claim = ClaimIntake(claim_id=claim.claim_id, submitted_on=claim.submitted_on,
-                              narrative=narrative or None, entities=intake.entities, documents=claim.documents)
-    hits = list(deps.retrieve(query_claim, policy_id, version))
+    hits = _search(claim, intake, text, deps)
     clauses = [hit for hit in hits if hit.binding and hit.citation]
     examples = [hit for hit in hits if not hit.binding]
     details = [f"{hit.record_id} {hit.section or ''}: {hit.excerpt}" for hit in clauses]
     details += [_past_decision(hit) for hit in examples]
 
-    listed = listed_exclusion_clause_ids(deps.knowledge_base, intake)
-    exclusions = [hit for hit in clauses if hit.record_id in listed]
-    verdicts = []
-    if exclusions and deps.screen_exclusions is not None:
-        verdicts = screen_exclusions(text, exclusions, deps.screen_exclusions)
-        details += [f"Exclusion screen: {v.clause_id} {v.verdict.replace('_', ' ')}"
-                    + (f' ("{v.claim_quote}")' if v.verdict != "not_applicable" else "") for v in verdicts]
+    verdicts = _screen(intake, text, clauses, deps)
+    details += [f"Exclusion screen: {v.clause_id} {v.verdict.replace('_', ' ')}"
+                + (f' ("{v.claim_quote}")' if v.verdict != "not_applicable" else "") for v in verdicts]
     flagged = [v for v in verdicts if v.verdict != "not_applicable"]
     updates = {"hits": hits, "possible_exclusions": verdicts}
 

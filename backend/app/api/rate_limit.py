@@ -42,9 +42,13 @@ def client_ip(request: Request, trust_forwarded_for: bool) -> str:
 
 
 def rate_limit_middleware(limiter: RateLimiter, trust_forwarded_for: bool):
+    # A caller can fake X-Forwarded-For, so everyone together is capped too.
+    total = RateLimiter(limiter.max_requests * 2, limiter.window, limiter.clock)
+
     async def middleware(request: Request, call_next):
         route = (request.method, request.url.path.rstrip("/"))
-        if route in LIMITED_ROUTES and not limiter.allow(client_ip(request, trust_forwarded_for)):
+        if route in LIMITED_ROUTES and not (limiter.allow(client_ip(request, trust_forwarded_for))
+                                            and total.allow("everyone")):
             return JSONResponse(status_code=429, headers={"Retry-After": str(limiter.window)},
                                 content={"detail": "Too many claims submitted. Please wait a minute and retry."})
         return await call_next(request)

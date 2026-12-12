@@ -1,4 +1,4 @@
-"""M1: are the mandatory documents attached?
+"""Step 1: are the mandatory documents attached?
 
 Required: final itemised bill, discharge summary and pre-authorisation (when the form asks for them).
 """

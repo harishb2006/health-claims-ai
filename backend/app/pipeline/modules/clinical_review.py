@@ -24,17 +24,36 @@ def _keyword_removed(intake, knowledge_base) -> set[str]:
             if any(word in item.description.casefold() for word in keywords)}
 
 
+def _claim_text(claim, intake, pages) -> str:
+    """The form facts and every readable document, or "" when there is nothing to review."""
+    documents = [(document_label(claim, doc_id), "\n".join(page.text for page in doc_pages))
+                 for doc_id, doc_pages in pages.items() if any(page.text.strip() for page in doc_pages)]
+    if not documents:
+        return ""
+    facts = intake.entities.model_dump(mode="json", exclude_none=True)
+    form = [f"{field.replace('_', ' ').capitalize()}: {facts[field]}" for field in FORM_FIELDS if field in facts]
+    return claim_text(form, documents)
+
+
+def _review_signals(review, removed: set[str]) -> list[FraudSignal]:
+    """A flag for each inconsistency, and for each non-medical line the policy keywords did not catch."""
+    signals = [FraudSignal(code="clinical_inconsistency", description=finding.description)
+               for finding in review.consistency_findings]
+    signals += [FraudSignal(code="llm_non_medical_item",
+                            description=f"'{label.description}' may be non-medical ({label.reason}); "
+                                        "the amount was not changed.")
+                for label in review.item_labels
+                if label.label == "non_medical" and label.description.casefold() not in removed]
+    return signals
+
+
 def run(state, deps):
     claim, intake, pages = state["claim"], state["intake"], state.get("pages", {})
     if deps.review_claim is None:
         return {"clinical_signals": []}, result(KEY, LABEL, "not_run", "Clinical review model not configured.")
-    documents = [(document_label(claim, doc_id), "\n".join(page.text for page in doc_pages))
-                 for doc_id, doc_pages in pages.items() if any(page.text.strip() for page in doc_pages)]
-    if not documents:
+    text = _claim_text(claim, intake, pages)
+    if not text:
         return {"clinical_signals": []}, result(KEY, LABEL, "not_run", "No document text to review.")
-    facts = intake.entities.model_dump(mode="json", exclude_none=True)
-    form = [f"{field.replace('_', ' ').capitalize()}: {facts[field]}" for field in FORM_FIELDS if field in facts]
-    text = claim_text(form, documents)
     try:
         review = review_claim(text, intake.line_items, deps.review_claim)
     except ReviewError:
@@ -43,15 +62,7 @@ def run(state, deps):
         return {"clinical_signals": [signal]}, result(KEY, LABEL, "failed", "Clinical review could not run.",
                                                       [signal.description])
 
-    signals = [FraudSignal(code="clinical_inconsistency", description=finding.description)
-               for finding in review.consistency_findings]
-    removed = _keyword_removed(intake, deps.knowledge_base)
-    missed = [label for label in review.item_labels
-              if label.label == "non_medical" and label.description.casefold() not in removed]
-    signals += [FraudSignal(code="llm_non_medical_item",
-                            description=f"'{label.description}' may be non-medical ({label.reason}); "
-                                        "the amount was not changed.") for label in missed]
-
+    signals = _review_signals(review, _keyword_removed(intake, deps.knowledge_base))
     details = [f"Finding: {f.description} (quoted: {' | '.join(f.quotes)})" for f in review.consistency_findings]
     details += [f"Bill line '{label.description}': {label.label.replace('_', '-')} ({label.reason})"
                 for label in review.item_labels]

@@ -1,4 +1,4 @@
-"""M7: consistency signals for a human reviewer (e.g. bill far above the pre-authorisation).
+"""Step 8: consistency signals for a human reviewer (e.g. bill far above the pre-authorisation).
 
 A signal flags the claim for review; it never rejects a claim by itself.
 """

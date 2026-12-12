@@ -46,7 +46,7 @@ site and run a sample case.
   Claims are safe in Atlas.
 - 512 MB RAM and 0.1 CPU: one claim at a time is fine; scanned documents are the slowest.
 - **Gemini free tier: 15 requests per minute.** One claim uses several requests, so leave ~30 seconds between claims.
-- The API limits each visitor to 10 claim submissions per minute (`CLAIMS_RATE_LIMIT_*`), returning HTTP 429 beyond that.
+- The API limits each visitor to 10 claim submissions per minute (20 across all visitors) (`CLAIMS_RATE_LIMIT_*`), returning HTTP 429 beyond that.
 
 ## Run the same image locally
 ```bash

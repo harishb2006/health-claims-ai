@@ -28,6 +28,13 @@ class CorsSettingTests(unittest.TestCase):
 
 
 class RateLimiterTests(unittest.TestCase):
+    def test_faked_addresses_cannot_pass_the_overall_cap(self):
+        app = create_app(Settings(_env_file=None, rate_limit_requests=1, trust_forwarded_for=True))
+        with TestClient(app, raise_server_exceptions=False) as client:
+            codes = [client.post("/api/v1/claims/adjudicate", json={},
+                                 headers={"x-forwarded-for": f"10.0.0.{n}"}).status_code for n in range(3)]
+        self.assertEqual(codes[-1], 429)
+
     def test_window_slides(self):
         now = [0.0]
         limiter = RateLimiter(2, 60, clock=lambda: now[0])

@@ -1,4 +1,4 @@
-"""M9: check citations, amounts and consistency, then produce the final decision.
+"""Step 10: check citations, amounts and consistency, then produce the final decision.
 
 If anything fails the check, the claim is downgraded to Needs More Information for review.
 """

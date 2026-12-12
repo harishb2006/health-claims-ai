@@ -1,6 +1,7 @@
-"""Hybrid search over one policy version: dense + BM25, merged with reciprocal rank fusion.
+"""Hybrid search inside one policy version.
 
-Filters keep results to the selected policy and version, so policies never mix.
+Two searches run, by meaning (dense vectors) and by exact words (BM25), and their rankings are
+merged with reciprocal rank fusion. A filter keeps other policies and versions out.
 """
 import math
 from collections import Counter, defaultdict
@@ -18,6 +19,7 @@ class RetrievalError(RuntimeError):
 
 
 def build_query(claim: ClaimIntake) -> str:
+    """The words that describe the claim: treatment, diagnosis, symptoms and description."""
     parts = []
     facts = claim.entities
     if facts:
@@ -28,59 +30,81 @@ def build_query(claim: ClaimIntake) -> str:
     return " ".join(dict.fromkeys(part for part in parts if part))[:4000]
 
 
-def retrieve(client: QdrantClient, collection: str, embed: Callable, claim: ClaimIntake,
-             policy_id: str, policy_version: str, *, history: bool = False,
-             limit: int = 5, searchable_only: bool = False) -> list[RankedEvidence]:
-    """Search clauses by default. Request advisory examples in a separate call."""
-    if not policy_id.strip() or not policy_version.strip() or not 1 <= limit <= 50:
-        raise ValueError("Provide a policy, version and limit from 1 to 50")
-    if claim.entities and claim.entities.policy_id and claim.entities.policy_id != policy_id:
-        raise ValueError("Selected policy conflicts with claim policy")
-    query = build_query(claim)
-    indices = sorted({term_index(word) for word in term_counts(query)
-                      if word not in {"a", "an", "and", "for", "in", "is", "of", "on", "or", "the", "to"}})
-    if not indices:
-        return []
+STOP_WORDS = {"a", "an", "and", "for", "in", "is", "of", "on", "or", "the", "to"}
+MINIMUM_SCORE = {"dense": 0.45, "bm25": 0.5}
+RANK_CONSTANT = 60  # the usual reciprocal rank fusion constant
+
+
+def _scope(policy_id: str, policy_version: str, history: bool) -> models.Filter:
+    """Only this policy version, and either its clauses or its past decisions."""
     types = ["synthetic_historical_example"] if history else ["public_policy", "synthetic_policy"]
-    scope = models.Filter(must=[
+    return models.Filter(must=[
         models.FieldCondition(key="policy_id", match=models.MatchValue(value=policy_id)),
         models.FieldCondition(key="policy_version", match=models.MatchValue(value=policy_version)),
-        models.FieldCondition(key="binding", match=models.MatchValue(value=not (history or searchable_only))),
+        models.FieldCondition(key="binding", match=models.MatchValue(value=not history)),
         models.FieldCondition(key="source_type", match=models.MatchAny(any=types)),
     ])
+
+
+def _embed_query(embed: Callable, query: str) -> list[float]:
     try:
         dense, = embed([query])
         if not dense or not all(map(math.isfinite, dense)) or not any(dense):
             raise ValueError("Invalid query embedding")
     except Exception as exc:
         raise RetrievalError("Query embedding failed") from exc
+    return dense
 
-    sparse = models.SparseVector(indices=indices, values=[1.0] * len(indices))
+
+def _search_and_fuse(client: QdrantClient, collection: str, vectors: dict, scope: models.Filter,
+                     limit: int):
+    """Run both searches. A record's fused score adds up 1 / (60 + its rank) over the searches."""
     scores = defaultdict(dict)
-    fusion = Counter()
+    fused = Counter()
     payloads = {}
-    for name, vector, threshold in [("dense", dense, 0.45), ("bm25", sparse, 0.5)]:
+    for name, vector in vectors.items():
         try:
-            hits = client.query_points(collection, query=vector, using=name, query_filter=scope,
-                                       limit=4 * limit, score_threshold=threshold, with_payload=True).points
+            hits = client.query_points(
+                collection, query=vector, using=name, query_filter=scope, limit=4 * limit,
+                score_threshold=MINIMUM_SCORE[name], with_payload=True).points
         except Exception as exc:
             raise RetrievalError(f"{name} policy search failed") from exc
         for rank, hit in enumerate(hits, 1):
             key = str(hit.id)
             scores[key][name] = hit.score
-            fusion[key] += 1 / (60 + rank)
+            fused[key] += 1 / (RANK_CONSTANT + rank)
             payloads[key] = hit.payload
+    best = sorted(fused, key=lambda k: (-fused[k], k))[:limit]
+    return [(key, payloads[key], fused[key], scores[key]) for key in best]
 
-    result = []
-    for key in sorted(fusion, key=lambda k: (-fusion[k], k))[:limit]:
-        p = payloads[key]
-        citation = None if history else PolicyCitation(
-            policy_id=policy_id, policy_version=policy_version, clause_id=p["clause_id"],
-            page=p.get("page"), excerpt=p["text"])
-        result.append(RankedEvidence(
-            evidence_id=key, record_id=p["record_id"], excerpt=p["text"], citation=citation,
-            source_document_id=p["source_file"], source_url=p.get("source_url"), section=p.get("section"),
-            source_type=p["source_type"], binding=p["binding"], policy_id=p["policy_id"],
-            policy_version=p["policy_version"], relevance_score=fusion[key],
-            dense_score=scores[key].get("dense"), bm25_score=scores[key].get("bm25")))
-    return result
+
+def _evidence(key: str, payload: dict, fused: float, scores: dict, history: bool) -> RankedEvidence:
+    """A search hit; a clause carries a citation, a past decision never does."""
+    citation = None if history else PolicyCitation(
+        policy_id=payload["policy_id"], policy_version=payload["policy_version"],
+        clause_id=payload["clause_id"], page=payload.get("page"), excerpt=payload["text"])
+    return RankedEvidence(
+        evidence_id=key, record_id=payload["record_id"], excerpt=payload["text"], citation=citation,
+        source_document_id=payload["source_file"], source_url=payload.get("source_url"),
+        section=payload.get("section"), source_type=payload["source_type"], binding=payload["binding"],
+        policy_id=payload["policy_id"], policy_version=payload["policy_version"],
+        relevance_score=fused, dense_score=scores.get("dense"), bm25_score=scores.get("bm25"))
+
+
+def retrieve(client: QdrantClient, collection: str, embed: Callable, claim: ClaimIntake,
+             policy_id: str, policy_version: str, *, history: bool = False,
+             limit: int = 5) -> list[RankedEvidence]:
+    """Search this policy's clauses, or with history=True its past decisions."""
+    if not policy_id.strip() or not policy_version.strip() or not 1 <= limit <= 50:
+        raise ValueError("Provide a policy, version and limit from 1 to 50")
+    if claim.entities and claim.entities.policy_id and claim.entities.policy_id != policy_id:
+        raise ValueError("Selected policy conflicts with claim policy")
+    query = build_query(claim)
+    words = sorted({term_index(word) for word in term_counts(query) if word not in STOP_WORDS})
+    if not words:
+        return []
+    vectors = {"dense": _embed_query(embed, query),
+               "bm25": models.SparseVector(indices=words, values=[1.0] * len(words))}
+    scope = _scope(policy_id, policy_version, history)
+    hits = _search_and_fuse(client, collection, vectors, scope, limit)
+    return [_evidence(key, payload, fused, scores, history) for key, payload, fused, scores in hits]

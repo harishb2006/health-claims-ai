@@ -1,4 +1,4 @@
-"""Step 8 as a small tool-calling agent: the model looks things up, then submits its explanation.
+"""Step 9 as a small tool-calling agent: the model looks things up, then submits its explanation.
 
 Tools: search_policy (hybrid RAG over this claim's policy only), get_rule_results and get_amount_breakdown.
 The model may make at most MAX_TOOL_CALLS lookups. Its final answer goes through the same checks as the
@@ -68,40 +68,61 @@ class AgentFailed(RuntimeError):
     """The agent did not submit a usable explanation; use the plain selector."""
 
 
-def run_agent(intake: IntakeAssessment, rules: RuleAssessment, hits: Sequence[RankedEvidence], *,
-              invoke: Callable, retrieve: Callable | None,
-              amount_rule_ids: Collection[str] = ()) -> tuple[AdjudicationDraft, list[str]]:
-    """Return the checked draft and a readable list of the lookups the agent made."""
-    facts = intake.entities
-    version = intake.applicable_policy_version
+class _Lookups:
+    """The tools the agent can call, and a record of what it looked up."""
 
-    def search_policy(query: str) -> str:
-        if retrieve is None or not query.strip():
+    def __init__(self, intake: IntakeAssessment, rules: RuleAssessment, retrieve: Callable | None):
+        self.intake, self.rules, self.retrieve = intake, rules, retrieve
+        self.log: list[str] = []
+
+    def search_policy(self, query: str) -> str:
+        if self.retrieve is None or not query.strip():
             return "Policy search is not available."
-        probe = ClaimIntake(claim_id=intake.claim_id, narrative=query[:500],
-                            entities=ExtractedClaimEntities(policy_id=facts.policy_id))
-        found = [hit for hit in retrieve(probe, facts.policy_id, version) if hit.binding][:3]
+        policy_id = self.intake.entities.policy_id
+        probe = ClaimIntake(claim_id=self.intake.claim_id, narrative=query[:500],
+                            entities=ExtractedClaimEntities(policy_id=policy_id))
+        hits = self.retrieve(probe, policy_id, self.intake.applicable_policy_version)
+        found = [hit for hit in hits if hit.binding][:3]
         return "\n".join(f"{hit.record_id} {hit.section or ''}: {hit.excerpt}" for hit in found) or "No match."
 
-    def get_rule_results() -> str:
+    def get_rule_results(self) -> str:
         return json.dumps([{"rule_id": r.rule_id, "result": r.result, "reason": r.explanation,
                             "clause_ids": [c.clause_id for c in r.policy_citations or []]}
-                           for r in rules.rule_results])
+                           for r in self.rules.rule_results])
 
-    def get_amount_breakdown() -> str:
+    def get_amount_breakdown(self) -> str:
+        rules = self.rules
         if rules.financial_breakdown is None:
             return f"No amount calculated. Decision: {rules.decision.value}."
         return json.dumps({"claimed": str(rules.claimed_amount), "approved": str(rules.approved_amount),
                            **rules.financial_breakdown.model_dump(mode="json")})
 
-    tools = {"search_policy": search_policy, "get_rule_results": get_rule_results,
-             "get_amount_breakdown": get_amount_breakdown}
-    missing = sorted(m.field for m in rules.missing_information) \
-        if rules.decision == Decision.NEEDS_MORE_INFORMATION else []
-    messages = [SystemMessage(INSTRUCTIONS), HumanMessage(json.dumps({
+    def run(self, name: str, args: dict) -> str:
+        if name not in {"search_policy", "get_rule_results", "get_amount_breakdown"}:
+            return f"Unknown tool {name}."
+        if len(self.log) >= MAX_TOOL_CALLS:
+            return "Lookup limit reached. Call submit_explanation now."
+        output = getattr(self, name)(**args) if name == "search_policy" else getattr(self, name)()
+        self.log.append(f"{name}({args.get('query', '')})")
+        return output
+
+
+def _opening_messages(intake: IntakeAssessment, rules: RuleAssessment) -> list:
+    facts = intake.entities
+    undecided = rules.decision == Decision.NEEDS_MORE_INFORMATION
+    task = {
         "decision": rules.decision.value, "claim_type": facts.claim_type, "procedure": facts.procedure,
-        "diagnosis": facts.diagnosis, "unresolved_fields": missing}, ensure_ascii=False))]
-    lookups: list[str] = []
+        "diagnosis": facts.diagnosis,
+        "unresolved_fields": sorted(m.field for m in rules.missing_information) if undecided else []}
+    return [SystemMessage(INSTRUCTIONS), HumanMessage(json.dumps(task, ensure_ascii=False))]
+
+
+def run_agent(intake: IntakeAssessment, rules: RuleAssessment, hits: Sequence[RankedEvidence], *,
+              invoke: Callable, retrieve: Callable | None,
+              amount_rule_ids: Collection[str] = ()) -> tuple[AdjudicationDraft, list[str]]:
+    """Let the agent look things up and submit. Returns the checked draft and the lookups it made."""
+    lookups = _Lookups(intake, rules, retrieve)
+    messages = _opening_messages(intake, rules)
     for _ in range(MAX_TURNS):
         reply = invoke(messages)
         if not isinstance(reply, AIMessage) or not reply.tool_calls:
@@ -114,13 +135,6 @@ def run_agent(intake: IntakeAssessment, rules: RuleAssessment, hits: Sequence[Ra
                                    amount_rule_ids=amount_rule_ids)
                 if draft.explanation_source == "rule_fallback":
                     raise AgentFailed(draft.fallback_reason or "Submitted explanation failed the checks")
-                return draft, lookups
-            if name not in tools:
-                output = f"Unknown tool {name}."
-            elif len(lookups) >= MAX_TOOL_CALLS:
-                output = "Lookup limit reached. Call submit_explanation now."
-            else:
-                output = tools[name](**args) if name == "search_policy" else tools[name]()
-                lookups.append(f"{name}({args.get('query', '')})")
-            messages.append(ToolMessage(output, tool_call_id=call.get("id") or name))
+                return draft, lookups.log
+            messages.append(ToolMessage(lookups.run(name, args), tool_call_id=call.get("id") or name))
     raise AgentFailed("The agent did not submit within the turn limit")

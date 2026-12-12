@@ -1,4 +1,4 @@
-"""Contracts for the model's explanation (M8) and the verifier's result (M9).
+"""Contracts for the model's explanation (step 9) and the verifier's result (step 10).
 
 The deterministic rules own every financial field; the model can only explain them.
 """
