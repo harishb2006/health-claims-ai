@@ -121,7 +121,8 @@ def _review_signals(evidence):
         values = {}
         ids = []
         for index, item in enumerate(evidence):
-            if item.field != field or item.uncertain:
+            # Scanned (uncertain) values count too: two patient names on the scans must reach a reviewer.
+            if item.field != field:
                 continue
             try:
                 value = normalize(field, item.value)

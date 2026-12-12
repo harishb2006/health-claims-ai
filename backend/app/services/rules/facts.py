@@ -42,7 +42,14 @@ def normalize(field, raw):
     if field in LIST_FIELDS:
         return raw
     if field in DATE_FIELDS:
-        # ISO dates and written month names are unambiguous. 03/04/2026 is not, so it is rejected.
+        # ISO dates and written month names are unambiguous. 14/06/2024 is too (day > 12),
+        # but 03/04/2026 could be March or April, so it is rejected.
+        numeric = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})", raw.strip())
+        if numeric:
+            day, month, year = map(int, numeric.groups())
+            if day <= 12 and day != month:
+                raise ValueError("Ambiguous day/month order")
+            return date(year, month, day)
         for pattern in ("%d %B %Y", "%d %b %Y", "%d-%b-%Y"):
             try:
                 return datetime.strptime(raw, pattern).date()
@@ -54,7 +61,7 @@ def normalize(field, raw):
             raise ValueError("Unrecognized monetary amount")
         raw = raw.replace(",", "")
     if field == "currency":
-        raw = {"₹": "INR", "€": "EUR"}.get(raw, raw.upper())
+        raw = {"₹": "INR", "RS": "INR", "RS.": "INR", "€": "EUR"}.get(raw.strip().upper(), raw.strip().upper())
     value = ExtractedClaimEntities.model_validate({field: raw})
     return getattr(value, field)
 
