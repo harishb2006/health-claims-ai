@@ -338,7 +338,7 @@ def _downgraded(rules: RuleAssessment, issues: list[str], citations: list[Policy
     if all(item.field != "verification" for item in missing):
         missing.append(MissingInformation(
             field="verification", reason="Adjudication draft failed verification: " + problems))
-    reasoning = "Draft adjudication could not be verified and was safely downgraded to Needs More Information: "
+    reasoning = "The automatic checks did not pass, so a person needs to look at this claim: "
     reasoning += problems
     if not citations:
         reasoning += " No verified policy citations are available."
@@ -359,8 +359,8 @@ def _accepted(rules: RuleAssessment, draft: AdjudicationDraft, citations: list[P
         )
     reasoning = draft.reasoning
     if rules.decision == Decision.NEEDS_MORE_INFORMATION and not citations:
-        reasoning += (" Policy citations are unavailable because an applicable policy or version "
-                      "has not been verified.")
+        reasoning += (" Policy clauses are unavailable because we could not yet tell "
+                      "which policy applies.")
     review = bool(rules.review_required or rules.fraud_signals or rules.decision == Decision.NEEDS_MORE_INFORMATION)
     return {"decision": rules.decision, "approved_amount": rules.approved_amount, "financial_breakdown": breakdown,
             "review_required": review, "missing_information": list(rules.missing_information),

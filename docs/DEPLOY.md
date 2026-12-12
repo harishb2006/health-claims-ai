@@ -1,4 +1,4 @@
-# Deploying the demo (free tiers)
+fix# Deploying the demo (free tiers)
 
 Backend on **Render**, frontend on **Vercel**, claim records in **MongoDB Atlas**. The policy search index is a
 local Qdrant folder that the backend builds at startup, so there is no Qdrant account to create.

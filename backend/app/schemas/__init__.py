@@ -150,6 +150,7 @@ class ModuleResult(Schema):
     summary: Text
     details: list[Text] = Field(default_factory=list)
     citations: list[PolicyCitation] = Field(default_factory=list)
+    ai_explanation: str | None = None  # an agent's own plain-words account; display only
 
 
 class AdjudicationResponse(Schema):

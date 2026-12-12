@@ -22,6 +22,7 @@ class ClinicalReview(Schema):
     # No length limits here: Gemini rejects nested limits as "too many states". The reader applies them.
     consistency_findings: list[ConsistencyFinding]
     item_labels: list[ItemLabel]
+    explanation: str = ""
 
 
 class AuditConcern(Schema):
@@ -37,3 +38,4 @@ class DecisionReview(Schema):
     cited_clause_ids: list[Text]
     unresolved_fields: list[Text]
     concerns: list[AuditConcern]
+    explanation: str = ""

@@ -92,6 +92,12 @@ BILL_LABELS = {
 }
 
 
+# A document's own "Procedure:" or "Diagnosis:" line is its answer. Sentences around it usually say
+# the same thing in other words, which must not count as a disagreement. The Policy Agent still reads
+# the whole discharge summary, so a second treatment mentioned there is still checked for exclusions.
+STATED_FIELDS = {"procedure", "diagnosis"}
+
+
 def _bill_segments(text):
     """Read "Label: value" lines directly and hand the rest of the page to the model in one piece."""
     prose = []
@@ -217,7 +223,8 @@ def _readable_sources(claim: ClaimIntake, pages: Mapping[str, Sequence[PageText]
             sources.append(("document", doc.document_id, readable))
         for page in doc_pages:
             if not page.text.strip():
-                ask(f"Please provide a readable copy of page {page.page}.")
+                name = str(doc.document_type or "document").replace("_", " ")
+                ask(f"We could not read page {page.page} of the {name}. Please upload a readable copy.")
     return sources, issues
 
 
@@ -235,16 +242,16 @@ class _Reader:
         self.extract = extract
 
     def facts(self, text: str, source: str):
-        """Yield (chunk, facts): labelled lines directly, everything else through the model."""
+        """Yield (chunk, facts, from_model): labelled lines directly, everything else through the model."""
         segments = _bill_segments(text) if source == "document" else [(text, None)]
         for segment, labelled in segments:
             if labelled is not None:
-                yield segment, [labelled]
+                yield segment, [labelled], False
             elif segment.strip():
                 if self.extract is None:
                     self.extract = model_extractor(Settings())
                 for chunk in _chunk_text(segment):
-                    yield chunk, ModelExtraction.model_validate(self.extract(chunk)).facts
+                    yield chunk, ModelExtraction.model_validate(self.extract(chunk)).facts, True
 
 
 def _is_bill_line(field: str, fact: QuotedFact, doc_id: str | None, billed_lines: set) -> bool:
@@ -255,6 +262,13 @@ def _is_bill_line(field: str, fact: QuotedFact, doc_id: str | None, billed_lines
     descriptive = field in {"procedure", "claim_type", "diagnosis", "symptoms"}
     named = {(doc_id, text.strip().casefold()) for text in (fact.value, fact.excerpt)}
     return descriptive and (is_item or bool(named & billed_lines))
+
+
+def _stated_fields(source: str, text: str) -> set[str]:
+    """Which of STATED_FIELDS this document gives on a labelled line."""
+    if source != "document":
+        return set()
+    return {fact.field.value for _, fact in _bill_segments(text) if fact} & STATED_FIELDS
 
 
 def _split_currency(item: FactEvidence) -> list[FactEvidence]:
@@ -273,7 +287,9 @@ def _source_facts(reader: _Reader, source: str, doc_id: str | None, pages: Seque
                   document_type, billed_lines: set, seen: set) -> list[FactEvidence]:
     """All usable facts from one source, each tied to the page that holds its quote."""
     evidence = []
-    for chunk, observed in reader.facts("\n".join(page.text for page in pages), source):
+    text = "\n".join(page.text for page in pages)
+    stated = _stated_fields(source, text)
+    for chunk, observed, from_model in reader.facts(text, source):
         for fact in observed:
             if not _quote_matches(fact.value, fact.excerpt, chunk):
                 raise ExtractionError("Extraction returned a fact without a matching source quote")
@@ -285,7 +301,7 @@ def _source_facts(reader: _Reader, source: str, doc_id: str | None, pages: Seque
                 continue
             seen.add(key)
             field = _field_for_document(document_type, fact.field.value)
-            if field is None or _is_bill_line(field, fact, doc_id, billed_lines):
+            if field is None or _is_bill_line(field, fact, doc_id, billed_lines) or (from_model and field in stated):
                 continue
             item = FactEvidence(**(fact.model_dump(exclude={"uncertain"}) | {"field": field}),
                                 source=source, document_id=doc_id, page=number,

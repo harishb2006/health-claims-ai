@@ -19,6 +19,7 @@ def document_label(claim, document_id: str) -> str:
     return document_id
 
 
-def result(key, label, status, summary, details=(), citations=()) -> ModuleResult:
+def result(key, label, status, summary, details=(), citations=(), ai_explanation=None) -> ModuleResult:
     return ModuleResult(module_id=key, name=label, status=status, summary=summary,
-                        details=list(details), citations=list(citations))
+                        details=list(details), citations=list(citations),
+                        ai_explanation=ai_explanation)

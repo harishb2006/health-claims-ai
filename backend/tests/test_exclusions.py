@@ -27,7 +27,7 @@ def hit(clause_id):
 
 
 def run(procedure, diagnosis, *, notes="Patient examined and treated. Recovery uneventful.",
-        found=("DC-9", "DC-5"), screen=None):
+        found=("DC-9", "DC-5"), screen=None, extract=lambda text: {"facts": []}):
     case = make_claims.case("EXC-1", "Asha Rao", diagnosis, procedure,
                             [("Room charges", 4000), ("Procedure charges", 6000)], notes=notes)
     files, documents = {}, []
@@ -37,7 +37,7 @@ def run(procedure, diagnosis, *, notes="Patient examined and treated. Recovery u
         documents.append({"document_id": kind, "document_type": kind})
     claim = ClaimIntake.model_validate(make_claims.form(case, documents))
     uploads = [UploadedDocument(kind, f"{kind}.txt", "text/plain", data) for kind, data in files.items()]
-    deps = PipelineDeps(extract=lambda text: {"facts": []}, invoke_adjudicator=lambda messages: {},
+    deps = PipelineDeps(extract=extract, invoke_adjudicator=lambda messages: {},
                         retrieve=lambda claim, policy, version: [hit(c) for c in found], screen_exclusions=screen)
     return run_adjudication_pipeline(claim, uploads, deps=deps).response
 
@@ -45,6 +45,15 @@ def run(procedure, diagnosis, *, notes="Patient examined and treated. Recovery u
 def says(*verdicts):
     """A fake screen model that answers with the given (clause, verdict, quote) triples."""
     return lambda messages: {"verdicts": [dict(clause_id=c, verdict=v, claim_quote=q) for c, v, q in verdicts]}
+
+
+def reads(field, sentence):
+    """A fake extraction model that reports a sentence of the discharge summary as a fact."""
+    def extract(text):
+        found = sentence in text
+        return {"facts": [dict(field=field, value=sentence, excerpt=sentence, uncertain=False)] if found else []}
+
+    return extract
 
 
 def cited(response):
@@ -57,6 +66,24 @@ class ExclusionTests(unittest.TestCase):
         self.assertEqual((response.decision, response.approved_amount), (Decision.REJECT, Decimal("0.00")))
         self.assertIn("DC-9", cited(response))
 
+    def test_a_sentence_restating_the_labelled_procedure_is_not_a_conflict(self):
+        sentence = "Lower wisdom tooth removed under local anaesthesia"
+        response = run("Tooth extraction", "Impacted wisdom tooth", notes=sentence,
+                       extract=reads("procedure", sentence))
+        self.assertEqual((response.decision, response.approved_amount), (Decision.REJECT, Decimal("0.00")))
+
+    def test_a_second_treatment_written_only_in_prose_is_still_not_paid(self):
+        sentence = "Dental implant also placed"
+        response = run("Wound suturing", "Forearm laceration", notes=sentence, extract=reads("procedure", sentence),
+                       screen=says(("DC-9", "applies", sentence)))
+        self.assertEqual(response.decision, Decision.NEEDS_MORE_INFORMATION)
+        self.assertIsNone(response.approved_amount)
+
+    def test_exclusions_do_not_pass_while_the_procedure_is_disputed(self):
+        response = run("Tooth extraction", "Forearm laceration", notes="Procedure: Wound suturing", found=())
+        check = next(rule for rule in response.rule_results if rule.rule_id == "DC-R9")
+        self.assertEqual((response.decision, check.result), (Decision.NEEDS_MORE_INFORMATION, "unknown"))
+
     def test_terms_match_whole_words_only(self):
         # "accidental" contains "dental"; that must not trigger the dental exclusion.
         response = run("Wound suturing", "Accidental fall injury", found=())
@@ -66,6 +93,8 @@ class ExclusionTests(unittest.TestCase):
         response = run("Root canal treatment", "Irreversible pulpitis",
                        screen=says(("DC-9", "applies", "Root canal treatment")))
         self.assertEqual(response.decision, Decision.NEEDS_MORE_INFORMATION)
+        check = next(rule for rule in response.rule_results if rule.rule_id == "DC-R9")
+        self.assertIn(check.explanation, [item.reason for item in response.missing_information])
         self.assertIsNone(response.approved_amount)
         self.assertTrue(response.review_required)
         self.assertIn("DC-9", cited(response))

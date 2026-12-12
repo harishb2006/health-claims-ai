@@ -15,23 +15,24 @@ LABEL = "Decision Review Agent"
 
 
 def _draft_and_concerns(state, deps) -> tuple:
-    """Return (draft, concerns, note). Without the agent, the plain rule selector is used."""
+    """Return (draft, concerns, explanation, note). Without the agent, the plain rule selector is used."""
     intake, rules, hits = state["intake"], state["rules"], state.get("hits", ())
     amount_rules = rule_ids_of_kind(deps.knowledge_base, intake, FINANCIAL_KINDS - {"decision"})
     plain = {"amount_rule_ids": amount_rules}
     if deps.review_decision is None or not rules.rule_results:
-        return adjudicate(intake, rules, hits, invoke=deps.invoke_adjudicator, **plain), [], None
+        return adjudicate(intake, rules, hits, invoke=deps.invoke_adjudicator, **plain), [], None, None
     text = claim_evidence(state["claim"], intake, state.get("pages", {}))
     try:
-        draft, concerns = review_decision(intake, rules, hits, text, invoke=deps.review_decision, **plain)
-        return draft, concerns, None
+        draft, concerns, explanation = review_decision(
+            intake, rules, hits, text, invoke=deps.review_decision, **plain)
+        return draft, concerns, explanation, None
     except AdjudicationError:
         draft = adjudicate(intake, rules, hits, invoke=deps.invoke_adjudicator, **plain)
-        return draft, [], "The review agent failed; the plain explanation selector was used and nothing was audited."
+        return draft, [], None, "The review agent failed; the plain explanation selector was used and nothing was audited."
 
 
 def run(state, deps):
-    draft, concerns, note = _draft_and_concerns(state, deps)
+    draft, concerns, explanation, note = _draft_and_concerns(state, deps)
     details = [draft.reasoning]
     details += [f'Audit concern: {c.concern} (quoted: "{c.quote}")' for c in concerns]
     if note:
@@ -43,4 +44,4 @@ def run(state, deps):
     else:
         status, summary = "passed", "Explanation grounded in the applied policy rules."
     return ({"draft": draft, "audit_concerns": concerns},
-            result(KEY, LABEL, status, summary, details, draft.policy_citations))
+            result(KEY, LABEL, status, summary, details, draft.policy_citations, explanation))

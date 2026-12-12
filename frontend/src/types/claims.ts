@@ -87,6 +87,7 @@ export interface ModuleResult {
   summary: string;
   details: string[];
   citations: PolicyCitation[];
+  ai_explanation?: string | null;
 }
 
 interface FraudSignal {

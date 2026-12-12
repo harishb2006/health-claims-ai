@@ -74,31 +74,31 @@ def _ai_signals(review, removed: set[str]) -> list[FraudSignal]:
     return signals
 
 
-def _ask_model(state, deps) -> tuple[list[FraudSignal], list[str], str]:
-    """Return (signals, detail lines, status of the AI check: "ran", "skipped" or "failed")."""
+def _ask_model(state, deps) -> tuple[list[FraudSignal], list[str], str, str | None]:
+    """Return (signals, detail lines, "ran" / "skipped" / "failed", the model's explanation)."""
     intake = state["intake"]
     text = claim_evidence(state["claim"], intake, state.get("pages", {}))
     if deps.review_claim is None or not text:
-        return [], ["AI check: not run."], "skipped"
+        return [], ["AI check: not run."], "skipped", None
     try:
         review = review_claim(text, intake.line_items, deps.review_claim)
     except ReviewError:
         signal = FraudSignal(code="clinical_review_unavailable",
                              description="The AI reviewer could not be reached; a person should review.")
-        return [signal], [f"AI check: {signal.description}"], "failed"
+        return [signal], [f"AI check: {signal.description}"], "failed", None
 
     signals = _ai_signals(review, _keyword_removed(intake, deps.knowledge_base))
     details = [f"AI finding: {f.description} (quoted: {' | '.join(f.quotes)})" for f in review.consistency_findings]
     details += [f"AI bill line '{label.description}': {label.label.replace('_', '-')} ({label.reason})"
                 for label in review.item_labels]
     details += [f"AI flag: {s.description}" for s in signals if s.code == "llm_non_medical_item"]
-    return signals, details or ["AI check: nothing inconsistent."], "ran"
+    return signals, details or ["AI check: nothing inconsistent."], "ran", review.explanation or None
 
 
 def run(state, deps):
     rules = state["rules"]
     rule_signals = _rule_signals(state["intake"], deps.knowledge_base)
-    ai_signals, ai_details, ai_status = _ask_model(state, deps)
+    ai_signals, ai_details, ai_status, explanation = _ask_model(state, deps)
     earlier = list(rules.fraud_signals) + list(state.get("agent_signals", []))
     signals = earlier + rule_signals + ai_signals
     if signals:
@@ -110,4 +110,4 @@ def run(state, deps):
         status, summary = "flagged", f"{len(signals)} signal(s) for manual review."
     else:
         status, summary = "passed", "No inconsistencies found."
-    return {"rules": rules}, result(KEY, LABEL, status, summary, details)
+    return {"rules": rules}, result(KEY, LABEL, status, summary, details, ai_explanation=explanation)
