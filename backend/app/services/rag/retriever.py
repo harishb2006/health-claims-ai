@@ -37,7 +37,7 @@ RANK_CONSTANT = 60  # the usual reciprocal rank fusion constant
 
 def _scope(policy_id: str, policy_version: str, history: bool) -> models.Filter:
     """Only this policy version, and either its clauses or its past decisions."""
-    types = ["synthetic_historical_example"] if history else ["public_policy", "synthetic_policy"]
+    types = ["synthetic_historical_example"] if history else ["synthetic_policy"]
     return models.Filter(must=[
         models.FieldCondition(key="policy_id", match=models.MatchValue(value=policy_id)),
         models.FieldCondition(key="policy_version", match=models.MatchValue(value=policy_version)),

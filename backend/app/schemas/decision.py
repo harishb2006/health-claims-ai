@@ -31,6 +31,7 @@ class ConfidenceComponents(Schema):
     consistency: Score
     certainty: Score
     policy_support: Score
+    audit_concerns: Score = 1.0  # a factor that only lowers the score
 
 
 class ConfidenceAssessment(Schema):

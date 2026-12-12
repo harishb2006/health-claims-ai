@@ -2,11 +2,12 @@
 services:
   - type: web
     name: claims-ai-api
-    runtime: docker
+    runtime: python
     plan: free
     region: singapore
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: .
+    # Both commands run from the repository root, so the API can also serve evaluation/claims as samples.
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     autoDeployTrigger: commit
     envVars:
@@ -17,6 +18,8 @@ services:
         sync: false
       - key: CLAIMS_CORS_ORIGINS
         sync: false
+      - key: PYTHON_VERSION
+        value: 3.12.3
       - key: CLAIMS_CHAT_PROVIDER
         value: gemini
       - key: CLAIMS_GENERATION_MODEL
@@ -27,6 +30,15 @@ services:
         value: "768"
       - key: CLAIMS_MONGODB_DATABASE
         value: claims_ai
+      - key: CLAIMS_AGENT_MODE
+        value: full
+      # Submission limits: per browser, per IP address, and across all visitors.
+      - key: CLAIMS_RATE_LIMIT_CLIENT_REQUESTS
+        value: "5"
+      - key: CLAIMS_RATE_LIMIT_CLIENT_WINDOW_SECONDS
+        value: "600"
+      - key: CLAIMS_RATE_LIMIT_CLIENT_DAILY
+        value: "20"
       - key: CLAIMS_TRUST_FORWARDED_FOR
         value: "true"
       - key: CLAIMS_RATE_LIMIT_REQUESTS

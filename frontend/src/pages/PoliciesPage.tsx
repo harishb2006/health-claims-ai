@@ -30,7 +30,7 @@ function PolicyDetail({ policy }: { policy: PolicySummary }) {
     <section className="register policy-panel">
       <h2>{policy.title}</h2>
       <p className="muted">
-        {policy.policy_id} · version {policy.policy_version} · {policy.source_type === 'public_policy' ? 'Public' : 'Synthetic'} · {policy.status}
+        {policy.policy_id} · version {policy.policy_version} · Synthetic · {policy.status}
       </p>
       {policy.provenance && <p className="muted">Source: {policy.provenance}{policy.url && <> (<a className="link" href={policy.url}>link</a>)</>}</p>}
 
@@ -100,7 +100,7 @@ export function PoliciesPage({ policies, loading, error, reload }: Props) {
               <tr key={p.policy_id + '/' + p.policy_version}>
                 <td><button className="link" onClick={() => setSelected(p)}>{p.title}</button></td>
                 <td>{p.policy_version}</td>
-                <td>{p.source_type === 'public_policy' ? 'Public' : 'Synthetic'}</td>
+                <td>Synthetic</td>
                 <td>{p.effective_from ?? 'Unverified'}</td>
                 <td>{p.effective_through ?? 'Unverified'}</td>
                 <td>{p.clauses.length}</td>

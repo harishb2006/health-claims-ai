@@ -72,7 +72,7 @@ class DocumentWorkflowTests(unittest.TestCase):
         self.assertEqual(response.financial_breakdown.excluded_amount, Decimal("500.00"))
         self.assertIn("DC-8", [citation.clause_id for module in response.modules for citation in module.citations])
         self.assertEqual([module.module_id for module in response.modules], [
-            "intake_check", "digitisation", "extraction", "clinical_review", "policy_rag", "coverage_rules", "financials",
+            "intake_check", "digitisation", "extraction", "policy_rag", "coverage_rules", "financials",
             "fraud_check", "interpretation", "verification"])
         self.assertEqual(modules(response)["fraud_check"].status, "passed")
 

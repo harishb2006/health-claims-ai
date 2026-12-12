@@ -21,15 +21,16 @@ from qdrant_client import QdrantClient
 from .api.claims import router as claims_router
 from .api.health import router as health_router
 from .api.policies import router as policies_router
-from .api.rate_limit import RateLimiter, rate_limit_middleware
+from .api.rate_limit import CLIENT_HEADER, rate_limit_middleware
 from .api.samples import router as samples_router
 from .core.config import Settings
 from .pipeline.adjudication import PipelineDeps, default_transcriber, make_retriever
 from .schemas import AdjudicationResponse, ClaimIntake, ExtractedClaimEntities, PolicyClause
 from .services.llm.clinical_review import live_reviewer
-from .services.llm.explainer_agent import live_agent
+from .services.llm.decision_review import live_decision_review
 from .services.rag.embeddings import GeminiEmbeddings
 from .services.rag.exclusion_screen import live_screen
+from .services.rag.policy_agent import live_policy_agent
 from .services.rag.indexer import index_policies
 from .services.rag.retriever import RetrievalError
 from .services.rules.facts import KB
@@ -89,9 +90,11 @@ def _live_pipeline_deps(settings: Settings, retriever) -> PipelineDeps:
     return PipelineDeps(
         transcribe=default_transcriber(settings),
         retrieve=retriever,
-        review_claim=live_reviewer(settings),
+        # "light" mode saves model calls: one direct exclusion check instead of the searching agent.
+        policy_agent=live_policy_agent(settings) if settings.agent_mode == "full" else None,
         screen_exclusions=live_screen(settings),
-        explain_agent=live_agent(settings),
+        review_claim=live_reviewer(settings),
+        review_decision=live_decision_review(settings),
         knowledge_base=KB,
     )
 
@@ -157,15 +160,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application = FastAPI(title=cfg.app_name, version="0.1.0", lifespan=lifespan)
     application.state.settings = cfg
 
+    # Added before CORS so CORS wraps it and the browser can read a 429 message.
+    application.middleware("http")(rate_limit_middleware(cfg))
     application.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Accept"],
+        allow_headers=["Content-Type", "Accept", CLIENT_HEADER],
     )
-    limiter = RateLimiter(cfg.rate_limit_requests, cfg.rate_limit_window_seconds)
-    application.middleware("http")(rate_limit_middleware(limiter, cfg.trust_forwarded_for))
 
     for router in (health_router, samples_router, claims_router, policies_router):
         application.include_router(router)

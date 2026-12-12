@@ -1,44 +1,46 @@
-"""Step 9: explain the decision from the policy rules.
+"""Step 8, the Decision Review Agent: explain the decision and audit it.
 
-A tool-calling agent looks up the rule results, the amount and the policy wording, then submits
-which rules and clauses explain the outcome. It cannot change the decision or the amounts. If the
-agent fails, the plain one-call selector runs; if that fails too, the rule text is shown.
+One model call picks which rule explanations justify the outcome and lists any concern it can quote from
+the claim. It cannot change the decision or the amounts. If it fails, the plain explanation selector is
+used and nothing is audited.
 """
-from ...services.llm.explainer import adjudicate
-from ...services.llm.explainer_agent import AgentFailed, run_agent
+from ...services.llm.decision_review import review_decision
+from ...services.llm.explainer import AdjudicationError, adjudicate
 from ...services.rules.engine import FINANCIAL_KINDS, rule_ids_of_kind
 from .base import result
+from .fraud_check import claim_evidence
 
 KEY = "interpretation"
-LABEL = "Policy Interpretation (LLM)"
+LABEL = "Decision Review Agent"
 
 
-def _ask_agent(intake, rules, hits, amount_rules, deps):
-    """Returns (draft, notes). draft is None when there is no agent or it failed."""
-    if deps.explain_agent is None or not rules.rule_results:
-        return None, []
+def _draft_and_concerns(state, deps) -> tuple:
+    """Return (draft, concerns, note). Without the agent, the plain rule selector is used."""
+    intake, rules, hits = state["intake"], state["rules"], state.get("hits", ())
+    amount_rules = rule_ids_of_kind(deps.knowledge_base, intake, FINANCIAL_KINDS - {"decision"})
+    plain = {"amount_rule_ids": amount_rules}
+    if deps.review_decision is None or not rules.rule_results:
+        return adjudicate(intake, rules, hits, invoke=deps.invoke_adjudicator, **plain), [], None
+    text = claim_evidence(state["claim"], intake, state.get("pages", {}))
     try:
-        draft, lookups = run_agent(intake, rules, hits, invoke=deps.explain_agent, retrieve=deps.retrieve,
-                                   amount_rule_ids=amount_rules)
-    except AgentFailed as exc:
-        return None, [f"Agent fell back to the plain selector: {exc}"]
-    except Exception:
-        return None, ["Agent fell back to the plain selector: the model request failed."]
-    return draft, [f"Agent looked up: {lookup}" for lookup in lookups] or ["Agent answered without lookups."]
+        draft, concerns = review_decision(intake, rules, hits, text, invoke=deps.review_decision, **plain)
+        return draft, concerns, None
+    except AdjudicationError:
+        draft = adjudicate(intake, rules, hits, invoke=deps.invoke_adjudicator, **plain)
+        return draft, [], "The review agent failed; the plain explanation selector was used and nothing was audited."
 
 
 def run(state, deps):
-    intake, rules, hits = state["intake"], state["rules"], state.get("hits", ())
-    amount_rules = rule_ids_of_kind(deps.knowledge_base, intake, FINANCIAL_KINDS - {"decision"})
-    draft, notes = _ask_agent(intake, rules, hits, amount_rules, deps)
-    by_agent = draft is not None
-    if draft is None:
-        draft = adjudicate(intake, rules, hits, invoke=deps.invoke_adjudicator, amount_rule_ids=amount_rules)
+    draft, concerns, note = _draft_and_concerns(state, deps)
+    details = [draft.reasoning]
+    details += [f'Audit concern: {c.concern} (quoted: "{c.quote}")' for c in concerns]
+    if note:
+        details.append(note)
     if draft.explanation_source == "rule_fallback":
-        status, summary = "flagged", "Model answer was rejected; rule text is shown instead."
-    elif by_agent:
-        status, summary = "passed", "Agent explanation grounded in the applied policy rules."
+        status, summary = "flagged", "Rule text is shown instead of the model's explanation."
+    elif concerns:
+        status, summary = "flagged", f"Explained; {len(concerns)} audit concern(s) lower the confidence."
     else:
         status, summary = "passed", "Explanation grounded in the applied policy rules."
-    return {"draft": draft}, result(KEY, LABEL, status, summary, [draft.reasoning, *notes],
-                                    draft.policy_citations)
+    return ({"draft": draft, "audit_concerns": concerns},
+            result(KEY, LABEL, status, summary, details, draft.policy_citations))

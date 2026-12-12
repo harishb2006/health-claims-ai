@@ -20,12 +20,12 @@ claim screen use the same nine names. `pipeline/adjudication.py` only wires them
 
 | Part | Folder | Used for |
 |---|---|---|
-| Policy wording | `synthetic_policies/`, `public_policies/` | Indexed clause by clause; retrieval and citation text |
+| Policy wording | `synthetic_policies/` | Indexed clause by clause; retrieval and citation text |
 | Machine rules | `structured_rules/` | The only source of decisions and amounts |
 | Historical examples (8) | `historical_examples/` | Advisory context shown next to retrieved clauses; never binding, never cited |
 
 `manifest.json` lists the policies. A policy can decide claims only if its rules file says `"executable": true`
-(DEMO-CARE 2026.1). The public Medicare excerpt is not executable, so its claims stay Needs More Information. Deductible,
+(DEMO-CARE 2026.1). A policy without an executable rules file leaves its claims at Needs More Information. Deductible,
 co-pay, caps, waiting days, non-medical keywords and the bill-versus-pre-authorisation review ratio are all read from the
 rules file.
 

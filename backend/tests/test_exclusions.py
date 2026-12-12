@@ -72,6 +72,11 @@ class ExclusionTests(unittest.TestCase):
         self.assertIn("possible_policy_exclusion", [s.code for s in response.fraud_signals])
         self.assertIn("exclusion_DC-9", [m.field for m in response.missing_information])
 
+    def test_empty_quotes_for_other_clauses_do_not_discard_a_real_match(self):
+        verdicts = screen_exclusions("Procedure: Root canal treatment", [hit("DC-9"), hit("DC-11")],
+                                     says(("DC-9", "applies", "Root canal"), ("DC-11", "not_applicable", "")))
+        self.assertEqual([v.verdict for v in verdicts], ["applies", "not_applicable"])
+
     def test_not_applicable_changes_nothing(self):
         response = run("Appendectomy", "Acute appendicitis", screen=says(("DC-9", "not_applicable", "")))
         self.assertEqual(response.decision, Decision.PARTIALLY_APPROVE, response.reasoning)

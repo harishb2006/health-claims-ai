@@ -43,6 +43,17 @@ export async function fetchPolicies(signal?: AbortSignal): Promise<PolicyCatalog
   return requestJson<PolicyCatalogResponse>('/api/v1/policies', { signal });
 }
 
+// An anonymous id kept in this browser, so the server can limit submissions per user.
+function clientId() {
+  let id = localStorage.getItem('claims-client-id');
+  if (!id) {
+    // randomUUID only exists on https and localhost.
+    id = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem('claims-client-id', id);
+  }
+  return id;
+}
+
 /** Send the form and its documents together. Files are not stored on the server. */
 export function createClaim(claim: ClaimIntake, files: File[]) {
   const body = new FormData();
@@ -50,7 +61,8 @@ export function createClaim(claim: ClaimIntake, files: File[]) {
   for (const file of files) {
     body.append('files', file);
   }
-  return requestJson<SavedClaim>('/api/v1/claims', { method: 'POST', body });
+  const headers = { 'X-Client-Id': clientId() };
+  return requestJson<SavedClaim>('/api/v1/claims', { method: 'POST', body, headers });
 }
 
 export interface StageProgress {

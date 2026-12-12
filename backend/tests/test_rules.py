@@ -79,7 +79,7 @@ class RuleTests(unittest.TestCase):
 
     def test_missing_or_unsupported_information(self):
         for changes in [dict(prior_annual_payments=None), dict(elective_cosmetic=None), dict(currency="USD"),
-                        dict(billed_amount="100.001"), dict(policy_id="US-MEDICARE-1395Y"),
+                        dict(billed_amount="100.001"), dict(policy_id="UNKNOWN-PLAN"),
                         dict(policy_version="unknown"), dict(service_start="2027-01-01")]:
             with self.subTest(changes=changes):
                 result = evaluate_rules(intake(**changes))

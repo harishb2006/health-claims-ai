@@ -1,4 +1,4 @@
-"""Step 6: eligibility, coverage, exclusions and waiting period.
+"""Step 5: eligibility, coverage, exclusions and waiting period.
 
 Deterministic Python over the knowledge-base rules; no model is involved.
 """

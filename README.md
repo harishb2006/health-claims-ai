@@ -97,8 +97,8 @@ Demo walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
 ## Limits
 
-- Payment decisions work only for the synthetic **DEMO-CARE 2026.1** policy. The public Medicare excerpt is searchable, but
-  claims against it return Needs More Information.
+- Payment decisions work only for the synthetic **DEMO-CARE 2026.1** policy; claims against any other policy return
+  Needs More Information.
 - Non-medical items are matched by keyword. There is no room-rent sub-limit and no medical-necessity judgement.
 - Bill line items are read only when an amount has two decimals or a currency in front of it.
 - Uploads: TXT, PDF, PNG, JPEG; up to 5 MiB each, 12 pages per document and 30 per claim. Uploaded files are not

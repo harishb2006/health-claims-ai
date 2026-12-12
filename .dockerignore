@@ -1,8 +1,0 @@
-# Docker build context is the repository root (see backend/Dockerfile); send only what the image copies.
-**
-!backend/requirements.txt
-!backend/app/**
-!backend/knowledge_base/**
-!evaluation/claims/**
-**/__pycache__
-**/*.pyc

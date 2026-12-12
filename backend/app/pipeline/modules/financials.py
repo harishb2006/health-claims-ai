@@ -1,4 +1,4 @@
-"""Step 7: show how the payable amount was calculated.
+"""Step 6: show how the payable amount was calculated.
 
 The rule engine does all arithmetic in Decimal; this module only reports the breakdown.
 """

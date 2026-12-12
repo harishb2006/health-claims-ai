@@ -12,7 +12,7 @@ class RankedEvidence(RetrievedEvidence):
     policy_id: Text
     policy_version: Text
     record_id: Text
-    source_type: Literal["synthetic_policy", "public_policy", "synthetic_historical_example"]
+    source_type: Literal["synthetic_policy", "synthetic_historical_example"]
     binding: bool
     section: Text | None = None
     source_url: Text | None = None
@@ -25,4 +25,4 @@ class ExclusionVerdict(Schema):
 
     clause_id: Text
     verdict: Literal["applies", "unclear", "not_applicable"]
-    claim_quote: Text
+    claim_quote: str  # empty when not_applicable

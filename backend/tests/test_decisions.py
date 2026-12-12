@@ -183,8 +183,8 @@ class RulePathTests(AmountTestCase):
 class PolicyDataTests(AmountTestCase):
     def test_only_policies_marked_executable_can_decide(self):
         self.assertIsNotNone(executable_rules("DEMO-CARE", "2026.1"))
-        self.assertIsNone(executable_rules("US-MEDICARE-1395Y", "USCODE-2023"))
-        response = scenario(form_changes={"policy_id": "US-MEDICARE-1395Y"}, drop=("preauth",))
+        self.assertIsNone(executable_rules("UNKNOWN-PLAN", "2026.1"))
+        response = scenario(form_changes={"policy_id": "UNKNOWN-PLAN"}, drop=("preauth",))
         self.assert_outcome(response, Decision.NEEDS_MORE_INFORMATION, None)
 
     def test_amounts_and_review_threshold_come_from_the_policy_file(self):

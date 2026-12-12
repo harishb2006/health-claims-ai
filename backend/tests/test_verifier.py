@@ -1,4 +1,3 @@
-import json
 import os
 import shutil
 import tempfile
@@ -112,7 +111,7 @@ class VerifierTests(unittest.TestCase):
         self.assertEqual([c.clause_id for c in result.response.policy_citations], ["DC-1"])
 
     def test_unresolved_policy_never_manufactures_citations_and_explains(self):
-        for entities in (None, dict(policy_id="US-MEDICARE-1395Y", procedure="personal comfort item")):
+        for entities in (None, dict(policy_id="UNKNOWN-PLAN", procedure="personal comfort item")):
             with self.subTest(entities=entities):
                 intake = extract_claim(ClaimIntake(claim_id="unresolved", entities=entities))
                 rules = evaluate_rules(intake)
@@ -140,14 +139,13 @@ class VerifierTests(unittest.TestCase):
 
     def test_adversarial_citations_are_caught_and_downgraded(self):
         intake, rules, draft, hits, _ = make_verified_bundle(1, with_hits=False)
-        medicare = json.loads((KB / "public_policies/medicare.json").read_text())["clauses"][0]
         bad_citations = [
             PolicyCitation(policy_id="DEMO-CARE", policy_version="2026.1", clause_id="DC-999", excerpt="Made up."),
             PolicyCitation(
-                policy_id="US-MEDICARE-1395Y",
-                policy_version="USCODE-2023",
-                clause_id=medicare["clause_id"],
-                excerpt=medicare["text"],
+                policy_id="OTHER-PLAN",
+                policy_version="2026.1",
+                clause_id="OP-1",
+                excerpt="A clause from a different policy.",
             ),
             PolicyCitation(
                 policy_id="DEMO-CARE",

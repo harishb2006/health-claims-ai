@@ -391,6 +391,7 @@ def verify_adjudication(
     hits: Sequence[RankedEvidence] = (),
     *,
     knowledge_base: Path = KB,
+    audit_concerns: int = 0,
 ) -> VerificationResult:
     """Verify citations, rule constraints, amounts and rationale; downgrade unsupported drafts."""
     _check_same_claim(intake, rules, draft)
@@ -417,7 +418,10 @@ def verify_adjudication(
         hits=verified_hits,
         explanation_source=draft.explanation_source,
         downgraded=bool(issues),
+        audit_concerns=audit_concerns,
     )
+    if audit_concerns:  # a quoted concern asks for a person; it never changes decision or money
+        outcome["review_required"] = True
     response = AdjudicationResponse(
         claim_id=intake.claim_id,
         policy_citations=citations,

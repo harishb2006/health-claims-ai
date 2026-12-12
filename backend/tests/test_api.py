@@ -45,10 +45,8 @@ class ApiIntegrationTests(unittest.TestCase):
             policies_resp = client.get("/api/v1/policies")
             self.assertEqual(policies_resp.status_code, 200)
             catalog = PolicyCatalogResponse.model_validate(policies_resp.json())
-            self.assertEqual([p.policy_id for p in catalog.policies], ["DEMO-CARE", "US-MEDICARE-1395Y"])
+            self.assertEqual([p.policy_id for p in catalog.policies], ["DEMO-CARE"])
             self.assertEqual(catalog.policies[0].source_type, "synthetic_policy")
-            self.assertEqual(catalog.policies[1].source_type, "public_policy")
-            self.assertTrue(catalog.policies[1].unsupported_notes)
 
             openapi = client.get("/openapi.json")
             self.assertEqual(openapi.status_code, 200)

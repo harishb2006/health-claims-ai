@@ -1,4 +1,4 @@
-"""LangGraph workflow: run the ten modules in order and collect one result from each.
+"""LangGraph workflow: run the nine modules in order and collect one result from each.
 
 Also builds the default retriever (policy clauses plus advisory past decisions).
 """

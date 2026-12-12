@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     chat_provider: Literal["ollama", "gemini"] = "gemini"
     ollama_model: str = Field(default="gemma4:e2b", min_length=1)
     ollama_url: str = "http://127.0.0.1:11434"
+    # "full": the Policy Agent searches with tools. "light": one model call, for tight rate limits.
+    agent_mode: Literal["full", "light"] = "full"
     generation_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
     embedding_model: str = Field(default="gemini-embedding-2", min_length=1)
     embedding_dimensions: int = Field(default=768, gt=0)
@@ -42,6 +44,10 @@ class Settings(BaseSettings):
     # Public-demo abuse limit: claim submissions per client IP per window. 0 turns it off.
     rate_limit_requests: int = Field(default=10, ge=0)
     rate_limit_window_seconds: int = Field(default=60, gt=0)
+    # Per user (the web app's anonymous id), on top of the per-IP limit above. 0 turns a limit off.
+    rate_limit_client_requests: int = Field(default=5, ge=0)
+    rate_limit_client_window_seconds: int = Field(default=600, gt=0)
+    rate_limit_client_daily: int = Field(default=20, ge=0)
     # Behind a proxy such as Render, the client IP is the first X-Forwarded-For entry.
     trust_forwarded_for: bool = False
 

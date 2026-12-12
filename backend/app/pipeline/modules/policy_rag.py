@@ -1,18 +1,20 @@
-"""Step 5, policy retrieval (RAG): hybrid (dense + BM25) search of the selected policy version.
+"""Step 4, the Policy Agent (RAG): find the policy wording that matters for this claim.
 
-Lists the binding clauses found, plus similar past decisions (advisory only). Then the model
-reads any retrieved specific-exclusion clause against the claim; a clause it says may apply
-becomes a question for a reviewer in the coverage rules. It can never reject a claim.
+A first hybrid (dense + BM25) search always runs. Then the agent may search again in its own words and
+judges any specific-exclusion clause it saw. A clause that may apply becomes a question for a reviewer in
+the coverage rules; it can never reject a claim. Without the agent, one model call does the judging.
 """
 import json
 
-from ...schemas import ClaimIntake, DocumentType
+from ...schemas import ClaimIntake, DocumentType, ExtractedClaimEntities, FraudSignal
 from ...services.rag.exclusion_screen import screen_exclusions
+from ...services.rag.policy_agent import run_policy_agent
+from ...services.rag.retriever import build_query
 from ...services.rules.engine import listed_exclusion_clause_ids
 from .base import result
 
 KEY = "policy_rag"
-LABEL = "Policy Retrieval (RAG)"
+LABEL = "Policy Agent (RAG)"
 
 
 def _past_decision(hit) -> str:
@@ -36,49 +38,99 @@ def _claim_text(claim, intake, pages) -> str:
     return "\n".join(line for line in lines if line.strip())
 
 
-def _search(claim, intake, text, deps) -> list:
-    """Search this policy version with the claim's own words, including the discharge summary."""
+def _first_query(claim, intake, text) -> ClaimIntake:
     narrative = "\n".join(part for part in (claim.narrative, text) if part)
-    query = ClaimIntake(claim_id=claim.claim_id, submitted_on=claim.submitted_on,
-                        narrative=narrative or None, entities=intake.entities, documents=claim.documents)
+    return ClaimIntake(claim_id=claim.claim_id, submitted_on=claim.submitted_on,
+                       narrative=narrative or None, entities=intake.entities, documents=claim.documents)
+
+
+def _retrieve(deps, intake, query: ClaimIntake) -> list:
     return list(deps.retrieve(query, intake.entities.policy_id, intake.applicable_policy_version))
 
 
-def _screen(intake, text, clauses, deps) -> list:
-    """Ask the model about each retrieved specific-exclusion clause. Returns its verdicts."""
-    listed = listed_exclusion_clause_ids(deps.knowledge_base, intake)
-    exclusions = [hit for hit in clauses if hit.record_id in listed]
-    if not exclusions or deps.screen_exclusions is None:
-        return []
-    return screen_exclusions(text, exclusions, deps.screen_exclusions)
+def _search_in_own_words(deps, intake):
+    """The agent's search_policy tool: the same hybrid search, with the agent's wording."""
+    def search(words: str) -> list:
+        entities = ExtractedClaimEntities(policy_id=intake.entities.policy_id)
+        return _retrieve(deps, intake, ClaimIntake(claim_id=intake.claim_id, narrative=words[:500], entities=entities))
+
+    return search
+
+
+def _search_lines(query: str, clauses: list) -> list[str]:
+    """What a reader needs to see the search working: the query, each clause and its scores."""
+    def score(value):
+        return "-" if value is None else f"{value:.2f}"
+
+    lines = [f'Searched: "{" ".join(query.split())[:160]}"']
+    lines += [f"{hit.record_id} {hit.section or ''} (meaning {score(hit.dense_score)}, keyword "
+              f"{score(hit.bm25_score)}, combined {hit.relevance_score:.3f}): {hit.excerpt}" for hit in clauses]
+    return lines
+
+
+def _judge_exclusions(deps, intake, text, clauses) -> tuple[list, list, list[str]]:
+    """Return (verdicts, the agent's searches, notes). Notes explain a failed or fallback check."""
+    exclusion_ids = listed_exclusion_clause_ids(deps.knowledge_base, intake)
+    if not exclusion_ids or not text:
+        return [], [], []
+    notes = []
+    if deps.policy_agent is not None:
+        try:
+            verdicts, searches = run_policy_agent(text, clauses, exclusion_ids, invoke=deps.policy_agent,
+                                                  search=_search_in_own_words(deps, intake))
+            return verdicts, searches, notes
+        except Exception:
+            notes.append("The agent could not finish; one direct model call was used instead.")
+    exclusions = [hit for hit in clauses if hit.record_id in exclusion_ids]
+    if deps.screen_exclusions is None:
+        return [], [], notes
+    try:
+        return screen_exclusions(text, exclusions, deps.screen_exclusions), [], notes
+    except Exception:
+        return [], [], [*notes, "UNAVAILABLE: the exclusion check could not run; a person should check exclusions."]
+
+
+def _skipped(reason: str):
+    return {"hits": []}, result(KEY, LABEL, "not_run", reason)
 
 
 def run(state, deps):
     claim, intake = state["claim"], state["intake"]
     policy_id, version = intake.entities.policy_id, intake.applicable_policy_version
     if not policy_id or not version:
-        return {"hits": []}, result(KEY, LABEL, "not_run", "No applicable policy version to search.")
+        return _skipped("No applicable policy version to search.")
     if deps.retrieve is None:
-        return {"hits": []}, result(KEY, LABEL, "not_run",
-                                    "Search index not configured; binding rules are still applied in full.")
+        return _skipped("Search index not configured; binding rules are still applied in full.")
+
     text = _claim_text(claim, intake, state.get("pages", {}))
-    hits = _search(claim, intake, text, deps)
-    clauses = [hit for hit in hits if hit.binding and hit.citation]
-    examples = [hit for hit in hits if not hit.binding]
-    details = [f"{hit.record_id} {hit.section or ''}: {hit.excerpt}" for hit in clauses]
+    first_query = _first_query(claim, intake, text)
+    first_hits = _retrieve(deps, intake, first_query)
+    clauses = [hit for hit in first_hits if hit.binding and hit.citation]
+    examples = [hit for hit in first_hits if not hit.binding]
+    verdicts, searches, notes = _judge_exclusions(deps, intake, text, clauses)
+
+    details = _search_lines(build_query(first_query), clauses)
+    hits = {hit.record_id: hit for hit in first_hits}
+    for query, found in searches:
+        details += _search_lines(query, found)
+        hits.update((hit.record_id, hit) for hit in found if hit.record_id not in hits)
     details += [_past_decision(hit) for hit in examples]
-
-    verdicts = _screen(intake, text, clauses, deps)
-    details += [f"Exclusion screen: {v.clause_id} {v.verdict.replace('_', ' ')}"
+    details += [f"Exclusion verdict: {v.clause_id} {v.verdict.replace('_', ' ')}"
                 + (f' ("{v.claim_quote}")' if v.verdict != "not_applicable" else "") for v in verdicts]
-    flagged = [v for v in verdicts if v.verdict != "not_applicable"]
-    updates = {"hits": hits, "possible_exclusions": verdicts}
+    details += notes
 
-    if not clauses:
+    updates = {"hits": list(hits.values()), "possible_exclusions": verdicts}
+    unavailable = any(note.startswith("UNAVAILABLE") for note in notes)
+    if unavailable:
+        updates["agent_signals"] = [FraudSignal(code="exclusion_check_unavailable",
+                                                description="The policy exclusion check could not run.")]
+    flagged = [v.clause_id for v in verdicts if v.verdict != "not_applicable"]
+    citations = [hit.citation for hit in hits.values() if hit.binding and hit.citation]
+    if not citations:
         return updates, result(KEY, LABEL, "flagged", "No clause matched this claim's description.", details)
-    summary = f"Retrieved {len(clauses)} clause(s) from {policy_id} {version}"
+    summary = f"{1 + len(searches)} search(es) found {len(citations)} clause(s) in {policy_id} {version}"
     summary += f" and {len(examples)} similar past decision(s)." if examples else "."
     if flagged:
-        summary += f" Possible exclusion: {', '.join(v.clause_id for v in flagged)}."
-    return updates, result(KEY, LABEL, "flagged" if flagged else "passed", summary, details,
-                           [hit.citation for hit in clauses])
+        summary += f" Possible exclusion: {', '.join(flagged)}."
+    status = "flagged" if flagged or notes else "passed"
+    return updates, result(KEY, LABEL, status, summary, details, citations)
