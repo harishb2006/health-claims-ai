@@ -72,7 +72,7 @@ def review_claim(text: str, line_items: Sequence[BillLineItem], invoke: Callable
             raise ReviewError("Clinical review model request failed") from exc
 
     findings = [finding for finding in review.consistency_findings
-                if all(_quote_matches(quote, quote, text) for quote in finding.quotes)]
+                if finding.quotes and all(_quote_matches(quote, quote, text) for quote in finding.quotes)][:8]
     known = {item.description.casefold() for item in line_items}
     labels = list({label.description.casefold(): label for label in review.item_labels
                    if label.description.casefold() in known}.values())

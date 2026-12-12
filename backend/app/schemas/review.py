@@ -4,14 +4,12 @@ Every finding must quote the claim documents; the review never sets a decision o
 """
 from typing import Literal
 
-from pydantic import Field
-
 from . import Schema, Text
 
 
 class ConsistencyFinding(Schema):
     description: Text
-    quotes: list[Text] = Field(min_length=1, max_length=4)
+    quotes: list[Text]
 
 
 class ItemLabel(Schema):
@@ -21,5 +19,6 @@ class ItemLabel(Schema):
 
 
 class ClinicalReview(Schema):
-    consistency_findings: list[ConsistencyFinding] = Field(max_length=8)
-    item_labels: list[ItemLabel] = Field(max_length=60)
+    # No length limits here: Gemini rejects nested limits as "too many states". The reader applies them.
+    consistency_findings: list[ConsistencyFinding]
+    item_labels: list[ItemLabel]

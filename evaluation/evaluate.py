@@ -23,6 +23,7 @@ from backend.app.services.rules.verifier import _load_kb_sources, _verify_citati
 
 EVAL_DIR = Path(__file__).resolve().parent
 PAUSE_SECONDS = 45  # up to ~10 model calls per claim; the Gemini free tier allows 15 a minute
+MAX_RETRIES = 2  # recorded per case in results.json
 OUTCOMES = [d.value for d in Decision]
 PAID = {"Approve", "Partially Approve"}
 
@@ -119,9 +120,15 @@ def run(only: list[str]) -> dict:
                 time.sleep(PAUSE_SECONDS)
             started = time.perf_counter()
             reply = submit(client, folder)
+            retries = 0
+            while reply.status_code >= 500 and retries < MAX_RETRIES:  # the model provider is often briefly busy
+                retries += 1
+                time.sleep(PAUSE_SECONDS)
+                started = time.perf_counter()
+                reply = submit(client, folder)
             seconds = round(time.perf_counter() - started, 1)
             body = reply.json() if reply.status_code == 200 else None
-            records.append({"claim_id": folder.name, "status_code": reply.status_code, "duration_seconds": seconds,
+            records.append({"claim_id": folder.name, "status_code": reply.status_code, "duration_seconds": seconds, "retries": retries,
                             "expected": expected[folder.name], "error": None if body else reply.text, "response": body})
             outcome = f"{body['decision']} {body['approved_amount']}" if body else reply.text
             print(f"{folder.name:36} {seconds:5}s  expected {expected[folder.name]['expected_decision']} / got {outcome}",

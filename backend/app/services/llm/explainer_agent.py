@@ -117,6 +117,17 @@ def _opening_messages(intake: IntakeAssessment, rules: RuleAssessment) -> list:
     return [SystemMessage(INSTRUCTIONS), HumanMessage(json.dumps(task, ensure_ascii=False))]
 
 
+def _at_most_four(args: dict, rules: RuleAssessment) -> dict:
+    """The model often selects every rule. Keep four (failed ones first) and the clauses that go with them."""
+    chosen = args.get("rationale_rule_ids")
+    if not isinstance(chosen, list) or len(chosen) <= 4:
+        return args
+    by_id = {r.rule_id: r for r in rules.rule_results}
+    kept = sorted((k for k in chosen if k in by_id), key=lambda k: by_id[k].result != "fail")[:4]
+    clauses = dict.fromkeys(c.clause_id for k in kept for c in by_id[k].policy_citations or [])
+    return {**args, "rationale_rule_ids": kept, "cited_clause_ids": list(clauses)}
+
+
 def run_agent(intake: IntakeAssessment, rules: RuleAssessment, hits: Sequence[RankedEvidence], *,
               invoke: Callable, retrieve: Callable | None,
               amount_rule_ids: Collection[str] = ()) -> tuple[AdjudicationDraft, list[str]]:
@@ -131,7 +142,8 @@ def run_agent(intake: IntakeAssessment, rules: RuleAssessment, hits: Sequence[Ra
         for call in reply.tool_calls:
             name, args = call["name"], call.get("args") or {}
             if name == "submit_explanation":
-                draft = adjudicate(intake, rules, hits, invoke=lambda _messages: args,
+                selection = _at_most_four(args, rules)
+                draft = adjudicate(intake, rules, hits, invoke=lambda _messages: selection,
                                    amount_rule_ids=amount_rule_ids)
                 if draft.explanation_source == "rule_fallback":
                     raise AgentFailed(draft.fallback_reason or "Submitted explanation failed the checks")

@@ -249,10 +249,12 @@ class _Reader:
 
 def _is_bill_line(field: str, fact: QuotedFact, doc_id: str | None, billed_lines: set) -> bool:
     """One itemised line is never the claim total, nor its procedure or diagnosis."""
+    is_item = bool(parse_line_items([PageText(1, fact.excerpt, "native", False)]))
     if field == "billed_amount":
-        return bool(parse_line_items([PageText(1, fact.excerpt, "native", False)]))
+        return is_item
     descriptive = field in {"procedure", "claim_type", "diagnosis", "symptoms"}
-    return descriptive and (doc_id, fact.value.strip().casefold()) in billed_lines
+    named = {(doc_id, text.strip().casefold()) for text in (fact.value, fact.excerpt)}
+    return descriptive and (is_item or bool(named & billed_lines))
 
 
 def _split_currency(item: FactEvidence) -> list[FactEvidence]:
