@@ -2,6 +2,8 @@
 
 ## Flow
 
+![End-to-end workflow](architecture.png)
+
 ```
 React UI ──form + files──► FastAPI ──► LangGraph (9 nodes in a straight line) ──► verified JSON
                               │              │                │

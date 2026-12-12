@@ -123,6 +123,33 @@ class DocumentWorkflowTests(unittest.TestCase):
         self.assertEqual(response.decision, Decision.PARTIALLY_APPROVE, response.reasoning)
         self.assertEqual(response.claimed_amount, Decimal("10000.00"))
 
+    def test_scanned_preauth_amount_and_symptoms_do_not_block_payment(self):
+        preauth = PREAUTH.format(preauth="10000") + "Symptoms: abdominal pain\n"
+
+        def fake(text):
+            if "abdominal pain" not in text:
+                return {"facts": []}
+            return {"facts": [dict(field="symptoms", value="abdominal pain",
+                                   excerpt="Symptoms: abdominal pain", uncertain=False)]}
+
+        buffer = io.BytesIO()
+        Image.new("RGB", (8, 8), "white").save(buffer, format="PNG")
+        claim = ClaimIntake(claim_id="DOC-2", require_documents=True, entities=dict(
+            policy_id="DEMO-CARE", active_member=True, enrolled_on="2026-01-01", claim_type="inpatient",
+            elective_cosmetic=False, prior_annual_payments="0", billed_amount="10000", currency="INR",
+            patient_name="Asha Rao", procedure="Appendectomy", diagnosis="Appendicitis",
+            service_start="2026-03-01", service_end="2026-03-03"),
+            documents=[SupportingDocument(document_id=k, document_type=k)
+                       for k in ("preauth", "final_bill", "discharge_summary")])
+        uploads = [UploadedDocument("preauth", "preauth.png", "image/png", buffer.getvalue()),
+                   UploadedDocument("final_bill", "final_bill.txt", "text/plain", BILL.encode()),
+                   UploadedDocument("discharge_summary", "discharge_summary.txt", "text/plain",
+                                    NOTES.format(diagnosis="Appendicitis").encode())]
+        deps = PipelineDeps(extract=fake, transcribe=lambda data, mime: preauth,
+                            invoke_adjudicator=lambda messages: {})
+        response = run_adjudication_pipeline(claim, uploads, deps=deps).response
+        self.assertEqual(response.decision, Decision.PARTIALLY_APPROVE, response.reasoning)
+
     def test_unreadable_bill_asks_for_a_readable_copy(self):
         response = run(bundle() | {"final_bill": b""}, transcribe=lambda data, mime: "", bill_type="image/png")
         self.assertEqual(response.decision, Decision.NEEDS_MORE_INFORMATION)

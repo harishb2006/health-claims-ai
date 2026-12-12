@@ -19,6 +19,9 @@ DATE_FIELDS = {"enrolled_on", "service_start", "service_end"}
 # Free text where "Appendicitis" and "Acute appendicitis" describe the same thing.
 DESCRIPTIVE_FIELDS = {"diagnosis", "procedure", "provider"}
 EXACT_FIELDS = {"policy_id", "policy_version", "member_id"}
+# The form has no input for these and they never set eligibility or payment (the pre-auth amount only
+# raises a review flag), so reading one from a scan is not a reason to hold the claim.
+ADVISORY_FIELDS = {"symptoms", "policy_terms", "preauth_amount"}
 QUESTIONS = {
     "policy_id": "Which policy covers this claim?",
     "service_start": "On what date did the service begin (YYYY-MM-DD)?",
@@ -127,7 +130,7 @@ def assess(claim_id: str, evidence: list[FactEvidence], issues: list[MissingInfo
         label = field.replace("_", " ")
         if field not in LIST_FIELDS and len(values) > 1:
             questions[field] = f"The sources disagree about {label}. Which value is correct?"
-        elif confirmed != values.keys():
+        elif confirmed != values.keys() and field not in ADVISORY_FIELDS:
             questions[field] = f"Please confirm the uncertain {label} against the original record."
         else:
             resolved[field] = list(values.values()) if field in LIST_FIELDS else next(iter(values.values()))
