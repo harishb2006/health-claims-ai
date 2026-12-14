@@ -92,5 +92,6 @@ backend/venv/bin/python -m evaluation.evaluate             # live; stop the API 
 - Bill line items are read only when an amount has two decimals or a currency in front of it.
 - Uploads: TXT, PDF, PNG, JPEG; up to 5 MiB each, 12 pages per document and 30 per claim. Uploaded files are not
   kept after processing; the decision, with the facts extracted from them, is saved in MongoDB.
-- No login. Submissions are rate limited (per browser id 5 in 10 minutes and 20 a day, per IP 10 a minute, 20 a minute in
-  total); a browser id can be cleared, so this is abuse control, not access control. Never load real patient data.
+- The demo is open without a login. Each browser can submit up to 5 claims in 10 minutes and 20 per day.
+  The service also allows up to 10 submissions per minute per IP address and 20 per minute across all users.
+  Use synthetic patient data only.
