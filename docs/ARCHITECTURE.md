@@ -95,5 +95,4 @@ extraction and explanation to a local model (embeddings stay on Gemini); it was 
 ## Not built
 
 Model-planned workflow (the graph is fixed, which is easier to audit), clinical coding, pharmacy pricing, user accounts and
-payment systems. Hosting files exist (`render.yaml`, Python runtime without Docker; `frontend/vercel.json`; see
-[DEPLOY.md](DEPLOY.md)), but the service has not been deployed.
+payment systems. The repository includes hosting configurations for Render and Vercel.

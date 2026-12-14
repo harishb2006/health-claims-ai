@@ -1,4 +1,4 @@
-# Render Blueprint for the backend API (frontend is on Vercel). See docs/DEPLOY.md.
+# Render Blueprint for the backend API (frontend is on Vercel).
 services:
   - type: web
     name: claims-ai-api
