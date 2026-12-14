@@ -16,3 +16,6 @@ __pycache__/
 /backend/.qdrant/
 /docs/REQUIREMENTS.md
 /backend/.policy-library.sqlite3*
+
+# Local copies of files set aside for review
+/local-review/
