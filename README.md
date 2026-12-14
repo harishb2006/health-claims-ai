@@ -5,26 +5,20 @@ The service returns **Approve / Partially Approve / Reject / Needs More Informat
 an amount breakdown, a confidence score and review flags. All data is synthetic. This is a demonstration, not a production
 insurer or a clinical decision system.
 
+## Try the hosted demo
+
+1. **[Wake the backend on Render](https://claims-ai-api.onrender.com/health).** Wait until the page shows `{"status":"ok"}`. Render's free service sleeps after 15 minutes of inactivity. The first API request wakes it and startup usually takes about a minute. [Render's cold-start guide](https://render.com/docs/free#spinning-down-on-idle)
+2. **[Open Claims AI on Vercel](https://health-claims-ai.vercel.app/).** Go to **New claim**, choose **Load sample case**, review the synthetic inputs, and submit. The result shows the decision, amount breakdown, and cited policy clauses.
+
 ![Claim result](docs/screenshots/claim-result.png)
 
-## How it works
+## System architecture
 
-```
-Claim form + 3 documents
- → 1 Intake check            are the required documents attached?
- → 2 Digitisation            native text; Gemini vision for scans and photos
- → 3 Extraction              facts with their source; do form and documents agree?
- → 4 Policy Agent (RAG)      dense + BM25 search of the policy version; may search again
- → 5 Coverage rules          eligibility, coverage, exclusions, waiting period   (Python)
- → 6 Financial calculation   non-medical items, deductible, co-pay, limits        (Python, Decimal)
- → 7 Fraud Agent             rule checks + model; review flags only, never a rejection
- → 8 Decision Review Agent   picks explanations and audits; cannot change money
- → 9 Verification            citations, amounts, consistency → final decision
-```
+![React submits claims to FastAPI. LangGraph runs nine stages using Gemini for document reading and review, Qdrant for policy search, and Python for coverage and payment rules. MongoDB stores progress and results.](docs/architecture.png)
 
-The models read, check and explain. **Python decides and calculates.** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The verifier checks the payable amount against the rule calculation and each citation against the applicable policy wording. [Architecture document](docs/ARCHITECTURE.md)
 
-## Run it
+## Run locally
 
 Needs Python 3.12, Node 22, MongoDB on `127.0.0.1:27017` and a Gemini API key.
 
@@ -44,9 +38,6 @@ process. Swagger UI is at `http://127.0.0.1:8000/docs`.
 
 **Free-tier limit:** Gemini allows 15 requests a minute and one claim can use 8 or more, so leave about a minute between claims.
 A rate-limit hit is shown as a processing failure, never as a claim decision.
-
-**Try it:** on *New claim*, pick an entry under **Load sample case** (synthetic inputs from `evaluation/claims/`), check the
-form, then adjudicate.
 
 | Upload | Retrieval in a claim | Policy search |
 |---|---|---|
@@ -85,15 +76,13 @@ backend/venv/bin/python -m evaluation.evaluate             # live; stop the API 
 
 | Path | Contents |
 |---|---|
-| `backend/app/pipeline/modules/` | One file per step above; start reading at `__init__.py` |
+| `backend/app/pipeline/modules/` | One module per LangGraph stage, in the order defined in `__init__.py` |
 | `backend/app/services/` | Document reading, extraction, bill parser, retrieval, rules, verification, confidence |
 | `backend/app/api/` | Claim, policy, sample and health routes |
 | `backend/app/schemas/` | Pydantic contracts |
 | `backend/knowledge_base/` | Policy wording, machine rules, historical examples |
 | `frontend/src/` | Claims list, new claim, claim result and policy pages |
 | `evaluation/` | Sample claims, expected outcomes, evaluation script and results |
-
-File-by-file guide: [docs/CODE_TOUR.md](docs/CODE_TOUR.md). Demo walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
 
 ## Limits
 
@@ -105,4 +94,3 @@ File-by-file guide: [docs/CODE_TOUR.md](docs/CODE_TOUR.md). Demo walkthrough: [d
   kept after processing; the decision, with the facts extracted from them, is saved in MongoDB.
 - No login. Submissions are rate limited (per browser id 5 in 10 minutes and 20 a day, per IP 10 a minute, 20 a minute in
   total); a browser id can be cleared, so this is abuse control, not access control. Never load real patient data.
-- Not deployed; it runs locally. Hosting steps for Render and Vercel are in [docs/DEPLOY.md](docs/DEPLOY.md).
